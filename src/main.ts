@@ -16,10 +16,8 @@ const iconPaths = {
   pause: 'M9 5v14m6-14v14',
   speaker: 'M4 9h4l5-4v14l-5-4H4z M16 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12',
   mute: 'M4 9h4l5-4v14l-5-4H4z M17 9l5 6m0-6-5 6',
-  left: 'm15 5-7 7 7 7',
-  right: 'm9 5 7 7-7 7',
-  up: 'm6 14 6-6 6 6',
-  stop: 'M7 7h10v10H7z',
+  wheel: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M4.7 7.2 9 10.7m10.3-3.5L15 10.7m-3 3.9V20m2.6-8a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 1 1 5.2 0z',
+  pedal: 'M8 20h8l1-14a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2l1 14zm2-11h4m-4 4h4m-3 4h2',
   route: 'M6 20a2 2 0 1 1 0-4 2 2 0 1 1 0 4z M18 8a2 2 0 1 1 0-4 2 2 0 1 1 0 4zM8 18h8a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8',
   check: 'm5 12 4 4L19 6',
   cross: 'M6 6l12 12M6 18 18 6',
@@ -74,7 +72,7 @@ app.innerHTML = `
       <div><span id="chapter">RİNG 01 · BİNİŞ</span><strong id="objective-title">Öğrenciler biniyor</strong><p id="objective-note">Kapılar açık. Yolcuları bekle.</p></div>
     </section>
     <div class="cabin-tools" id="cabin-tools" hidden>
-      <button class="cabin-angle" data-action="bus-angle" hidden>${icon('view')} <span>Yolcu bölümü</span></button>
+      <button class="cabin-angle" data-action="bus-angle" hidden>${icon('view')} <span>Yolcu gözü</span></button>
       <button class="square" data-action="center" aria-label="Bakışı ortala" title="Bakışı ortala">${icon('center')}</button>
     </div>
     <div class="hud-bottom">
@@ -90,13 +88,12 @@ app.innerHTML = `
       <button class="assist" data-action="result" hidden>Sefer sonucu</button>
     </div>
     <div class="drive-input" id="drive-input" aria-label="Sürüş kontrolleri">
-      <div class="direction">
-        <button data-control="left" aria-label="Sola dön">${icon('left')}</button>
-        <button data-control="right" aria-label="Sağa dön">${icon('right')}</button>
+      <div class="steering-wheel" id="steering-wheel" role="slider" tabindex="0" aria-label="Direksiyon" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+        <i class="steering-art">${icon('wheel')}</i>
       </div>
       <div class="pedals">
-        <button data-control="brake" aria-label="Fren">${icon('stop')}<span>Fren</span></button>
-        <button data-control="gas" aria-label="Gaz">${icon('up')}<span>Gaz</span></button>
+        <button data-control="brake" aria-label="Fren">${icon('pedal')}<span>Fren</span></button>
+        <button data-control="gas" aria-label="Gaz">${icon('pedal')}<span>Gaz</span></button>
       </div>
     </div>
     <div class="keyboard-help" id="keyboard-help"><kbd>W</kbd> Gaz <kbd>S</kbd> Fren <kbd>A</kbd><kbd>D</kbd> Yön</div>
@@ -120,6 +117,8 @@ const progress = $('#progress')
 const assistButton = $<HTMLButtonElement>('[data-action="assist"]')
 const resultButton = $<HTMLButtonElement>('[data-action="result"]')
 const driveInput = $('#drive-input')
+const steeringWheel = $('#steering-wheel')
+const steeringArt = steeringWheel.querySelector('i')!
 const keyboardHelp = $('#keyboard-help')
 const cabinTools = $('#cabin-tools')
 const busAngle = $<HTMLButtonElement>('[data-action="bus-angle"]')
@@ -128,11 +127,12 @@ const cameras = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-c
 const sound = createSound()
 const keys = new Set<string>()
 const touches = new Map<number, string>()
+let steeringDrag: { id: number; center: number; sensitivity: number } | undefined
+let analogSteering = 0
 let game: ReturnType<typeof import('./game')['createGame']> | undefined
 let assisted = false
 let booting = false
 let paused = false
-let speedTick = 0
 let highestRider = 0
 let currentChapter: Run['phase'] | undefined
 let openCard = ''
@@ -178,13 +178,13 @@ function update(run: Run, view: CameraView) {
   const inBus = view === 'bus' || view === 'passenger'
   cabinTools.hidden = view === 'outside'
   busAngle.hidden = !inBus
-  fill(busAngleLabel, view === 'passenger' ? 'Sürücü koltuğu' : 'Yolcu bölümü')
+  fill(busAngleLabel, view === 'passenger' ? 'Sürücü koltuğu' : 'Yolcu gözü')
   gameShell.dataset.view = view
   cameras.forEach(button => {
     const selected = button.dataset.camera === (inBus ? 'bus' : view) ? 'true' : 'false'
     if (button.getAttribute('aria-pressed') !== selected) button.setAttribute('aria-pressed', selected)
   })
-  if (speedTick++ % 2 === 0) sound.speed(run.speed, !paused && run.phase === 'drive')
+  sound.update(run, view, !paused && !document.hidden && !gameShell.hidden)
   if (run.boarded > highestRider && run.phase === 'boarding') sound.cue('board')
   highestRider = run.boarded
 }
@@ -218,15 +218,17 @@ function recordScore(value: number) {
   }
 }
 
-function phaseChanged(run: Run) {
+function phaseChanged(run: Run, prior: Run['phase']) {
+  if (prior === 'boarding' && run.phase === 'drive') sound.cue('door-close')
   if (run.phase === 'decision') {
+    sound.cue('stall')
     open('Geçitte kaldın', 'SEFER KARARI', 'Otobüs rayların üzerinde durdu. Yaklaşan trene otomatik uyarı iletilsin mi?', `
       <div class="choices">
         <button class="choice safe" data-action="choose-on"><span>01</span><strong>HEMZKOM var</strong><small>Uyarı makiniste iletilir.</small>${icon('arrow')}</button>
         <button class="choice danger" data-action="choose-off"><span>02</span><strong>HEMZKOM yok</strong><small>Tren otomatik uyarı alamaz.</small>${icon('arrow')}</button>
       </div>`, 'decision')
   } else if (run.phase === 'approach') {
-    sound.cue('signal')
+    if (run.hemzkom) sound.cue('signal')
   } else if (run.phase === 'stopped') {
     sound.cue('safe')
     open('Tren durdu', 'HEMZKOM · KORUNAN GEÇİT', 'Tren, otobüse ulaşmadan durdu. Servis yeniden çalışıyor.', `
@@ -251,17 +253,22 @@ function crashResult() {
 }
 
 function readControls() {
-  const pressed = (keyboard: string[], touch: string) => keyboard.some(key => keys.has(key)) || Array.from(touches.values()).includes(touch)
+  const keyboard = (...codes: string[]) => codes.some(code => keys.has(code))
+  const pedals = Array.from(touches.values())
   return {
-    gas: pressed(['KeyW', 'ArrowUp'], 'gas'),
-    brake: pressed(['KeyS', 'ArrowDown', 'Space'], 'brake'),
-    steer: Number(pressed(['KeyD', 'ArrowRight'], 'right')) - Number(pressed(['KeyA', 'ArrowLeft'], 'left')),
+    gas: keyboard('KeyW', 'ArrowUp') || pedals.includes('gas'),
+    brake: keyboard('KeyS', 'ArrowDown', 'Space') || pedals.includes('brake'),
+    steer: steeringDrag
+      ? analogSteering
+      : Number(keyboard('KeyD', 'ArrowRight')) - Number(keyboard('KeyA', 'ArrowLeft')),
   }
 }
 
 function clearControls() {
   keys.clear()
   touches.clear()
+  steeringDrag = undefined
+  setSteering(0)
   driveInput.querySelectorAll('.held').forEach(item => item.classList.remove('held'))
 }
 
@@ -290,6 +297,7 @@ async function start() {
     resultButton.hidden = true
     clearControls()
     game.start()
+    sound.cue('door-open')
     viewport.focus()
   } catch (error) {
     console.error(error)
@@ -307,7 +315,7 @@ function showError(text: string) {
 function home() {
   closePanel()
   game?.stop()
-  sound.speed(0, false)
+  sound.silence()
   clearControls()
   gameShell.hidden = true
   menu.hidden = false
@@ -325,7 +333,7 @@ function pause() {
     paused = true
     clearControls()
     game.pause(true)
-    sound.speed(0, false)
+    sound.silence()
     open('Oyun duraklatıldı', 'RİNG 01', 'Sefer kaldığın yerden devam edecek.', `
       <div class="dialog-actions">${mainAction('pause', 'Devam et')}<button class="quiet" data-action="home">Ana menü</button></div>`, 'pause')
   }
@@ -350,7 +358,7 @@ app.addEventListener('click', event => {
       open('Nasıl oynanır?', 'RİNG 01', 'Öğrencilerin binişini bekle, servisi sür ve geçitte bir karar ver.', `
         <ul class="help-list">
           <li><strong>Klavye</strong> W veya ↑ gaz, S veya ↓ fren, A ve D yön.</li>
-          <li><strong>Dokunmatik</strong> Gaz ve fren pedallarını, yön oklarını kullan.</li>
+          <li><strong>Dokunmatik</strong> Direksiyonu sola veya sağa sürükle. Gaz ve fren pedallarına basılı tut.</li>
           <li><strong>Kameralar</strong> 1 dış, 2 otobüs, 3 tren, 4 yolcu bölümü. Etrafa bakmak için sahneyi sürükle, ortalamak için Home tuşuna bas.</li>
           <li><strong>Otomatik sürüş</strong> İstersen hızı servis kontrol etsin.</li>
         </ul><div class="dialog-actions">${mainAction('start', 'Oyuna başla')}</div>`, 'help')
@@ -441,7 +449,7 @@ window.addEventListener('blur', clearControls)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     clearControls()
-    sound.speed(0, false)
+    sound.silence()
   }
 })
 
@@ -449,6 +457,7 @@ driveInput.addEventListener('pointerdown', event => {
   const target = (event.target as Element).closest<HTMLButtonElement>('[data-control]')
   const control = target?.dataset.control
   if (!target || !control) return
+  sound.unlock()
   event.preventDefault()
   target.setPointerCapture(event.pointerId)
   target.classList.add('held')
@@ -465,6 +474,44 @@ function releaseControl(event: PointerEvent) {
 driveInput.addEventListener('pointerup', releaseControl)
 driveInput.addEventListener('pointercancel', releaseControl)
 driveInput.addEventListener('lostpointercapture', releaseControl)
+
+function setSteering(value: number) {
+  const next = Math.max(-1, Math.min(1, value))
+  if (next === analogSteering) return
+  analogSteering = next
+  steeringArt.style.transform = `rotate(${next * 114}deg)`
+  steeringWheel.setAttribute('aria-valuenow', String(Math.round(next * 100)))
+}
+
+steeringWheel.addEventListener('pointerdown', event => {
+  if (panel.open || steeringDrag) return
+  event.preventDefault()
+  sound.unlock()
+  steeringWheel.setPointerCapture(event.pointerId)
+  const { left, width } = steeringWheel.getBoundingClientRect()
+  steeringDrag = { id: event.pointerId, center: left + width / 2, sensitivity: width * 0.40 }
+  steeringWheel.classList.add('held')
+  setSteering((event.clientX - steeringDrag.center) / steeringDrag.sensitivity)
+})
+steeringWheel.addEventListener('pointermove', event => {
+  if (event.pointerId !== steeringDrag?.id) return
+  setSteering((event.clientX - steeringDrag.center) / steeringDrag.sensitivity)
+})
+function releaseSteering(event: PointerEvent) {
+  if (event.pointerId !== steeringDrag?.id) return
+  steeringDrag = undefined
+  setSteering(0)
+  steeringWheel.classList.remove('held')
+}
+steeringWheel.addEventListener('pointerup', releaseSteering)
+steeringWheel.addEventListener('pointercancel', releaseSteering)
+steeringWheel.addEventListener('lostpointercapture', releaseSteering)
+steeringWheel.addEventListener('keydown', event => {
+  if (event.code !== 'ArrowLeft' && event.code !== 'ArrowRight') return
+  setSteering(event.code === 'ArrowLeft' ? -1 : 1)
+})
+steeringWheel.addEventListener('keyup', () => { if (!steeringDrag) setSteering(0) })
+steeringWheel.addEventListener('blur', () => { if (!steeringDrag) setSteering(0) })
 
 let drag: { id: number; x: number; y: number } | undefined
 viewport.addEventListener('pointerdown', event => {

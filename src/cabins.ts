@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { attachBatch, box, canvasMap, glow, paint, rod, rounded } from './mesh'
-import type { Run } from './model'
+import type { Control, Run } from './model'
 
 const rubber = paint('#20232b', 0.03, 0.92)
 const graphite = paint('#252b36', 0.10, 0.72)
@@ -168,6 +168,7 @@ export function busCockpit(parent: T.Group) {
   const cockpit = new T.Group()
   parent.add(cockpit)
   const trim = paint('#60554f', 0.15, 0.54)
+  rounded(cockpit, tread, 0, 1.038, -3.50, 2.29, 0.63, 0.246, 0.071)
   rounded(cockpit, graphite, 0, 1.39, -3.38, 2.33, 0.62, 0.68, 0.16)
   rounded(cockpit, dashTop, 0, 1.702, -3.40, 2.33, 0.115, 0.62, 0.057)
   rounded(cockpit, trim, 0, 1.59, -3.058, 2.18, 0.045, 0.037, 0.016)
@@ -202,10 +203,11 @@ export function busCockpit(parent: T.Group) {
     bar(wheel, metal, [Math.cos(a) * 0.06, Math.sin(a) * 0.06, -0.005], [Math.cos(a) * 0.206, Math.sin(a) * 0.206, 0], 0.018)
   rounded(wheel, graphite, 0, 0.015, 0.019, 0.168, 0.107, 0.075, 0.035)
   rounded(wheel, metal, 0, 0.02, 0.062, 0.057, 0.018, 0.01, 0.008)
-  for (const x of [-0.77, -0.56]) {
+  const pedals = [-0.77, -0.56].map(x => {
     const pedal = rounded(cockpit, tread, x, 0.88, -3.06, 0.105, 0.13, 0.048, 0.016)
     pedal.rotation.x = -0.25
-  }
+    return pedal
+  })
 
   const headliner = busLining
   rounded(cockpit, headliner, 0, 2.86, -2.78, 2.31, 0.145, 1.25, 0.065)
@@ -216,10 +218,12 @@ export function busCockpit(parent: T.Group) {
   rounded(cockpit, gold, 1.1, 1.92, -2.23, 0.045, 0.62, 0.048, 0.02)
   attachBatch(cockpit)
   return {
-    update(run: Run, driver: boolean) {
+    update(run: Run, driver: boolean, control: Pick<Control, 'gas' | 'brake'>) {
       cockpit.visible = driver
       if (!driver) return
-      wheel.rotation.z = -run.steering * 0.92
+      wheel.rotation.z = -run.steering * 1.44
+      pedals[0].rotation.x = control.brake ? -0.61 : -0.24
+      pedals[1].rotation.x = control.gas ? -0.64 : -0.24
       dash(run)
     },
   }
@@ -250,6 +254,7 @@ export function busSalon(parent: T.Group) {
 
 export function trainCockpit(cabin: T.Group) {
   const lining = paint('#777c82', 0.1, 0.7)
+  rounded(cabin, graphite, 0, 1.70, -4.42, 2.58, 0.77, 0.215, 0.059)
   rounded(cabin, graphite, 0, 1.53, -3.87, 2.60, 0.48, 1.19, 0.14)
   rounded(cabin, trainBlue, 0, 1.79, -4.02, 2.60, 0.15, 0.97, 0.065)
   rounded(cabin, dashTop, 0, 2.055, -4.345, 2.61, 0.13, 0.33, 0.065)
@@ -279,7 +284,8 @@ export function trainCockpit(cabin: T.Group) {
   for (const side of [-1, 1]) {
     rounded(cabin, lining, side * 1.287, 1.68, -3.0, 0.14, 0.91, 2.31, 0.051)
     rounded(cabin, graphite, side * 1.235, 2.115, -3.22, 0.153, 0.072, 1.65, 0.031)
-    bar(cabin, lining, [side * 1.22, 2.13, -4.361], [side * 1.203, 3.041, -4.405], 0.052)
+    rounded(cabin, lining, side * 1.326, 2.545, -4.456, 0.197, 1.133, 0.22, 0.037)
+    bar(cabin, graphite, [side * 1.204, 2.13, -4.361], [side * 1.195, 3.041, -4.405], 0.033)
   }
   rounded(cabin, lining, 0, 3.044, -3.51, 2.55, 0.104, 1.92, 0.051)
   rounded(cabin, graphite, 0, 2.983, -4.29, 2.33, 0.106, 0.29, 0.03)

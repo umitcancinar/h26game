@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { attachBatch, box, canvasMap, glow, paint, rounded, sign, sphere } from './mesh'
 import { busCockpit, busSalon, trainCockpit } from './cabins'
-import { BOARDING_TIME, ease, PASSENGERS, type CameraView, type Run } from './model'
+import { BOARDING_TIME, ease, PASSENGERS, type CameraView, type Control, type Run } from './model'
 
 const ivory = paint('#e5ded0', 0.13, 0.46)
 const navy = paint('#223851', 0.2, 0.56)
@@ -120,7 +120,7 @@ export function createBus(scene: T.Scene) {
   }
   for (let i = 0; i < 5; i++) box(chassis, graphite, 0.02, 0.78 + i * 0.052, -3.777, 0.97, 0.025, 0.028)
   sign(chassis, ['EBYÜ 26'], 0.51, 0.144, 0, 0.68, -3.845,
-    { angle: Math.PI, fill: '#d5d3c9', color: '#171d27', size: 102 })
+    { angle: Math.PI, fill: '#d5d3c9', color: '#171d27', size: 102 }).material.side = T.FrontSide
   sign(chassis, ['YERLEŞKE RİNGİ'], 1.55, 0.255, 0, 2.74, -3.609,
     { angle: Math.PI, fill: '#25252b', color: '#ffca80', size: 85 }).material.side = T.FrontSide
   panel(windows, glass, [
@@ -201,7 +201,7 @@ export function createBus(scene: T.Scene) {
   let spin = 0
   return {
     root,
-    update(run: Run, dt: number, view: CameraView) {
+    update(run: Run, dt: number, view: CameraView, control: Pick<Control, 'gas' | 'brake'>) {
       const collision = run.phase === 'impact' || run.phase === 'crashed'
       const bend = collision ? run.slide : 0
       const bounce = run.phase === 'impact' ? Math.sin(Math.PI * Math.min(1, run.elapsed / 0.78)) * 0.23 : 0
@@ -212,7 +212,7 @@ export function createBus(scene: T.Scene) {
       glassShard.visible = collision
       const inBus = view === 'bus' || view === 'passenger'
       windows.visible = !inBus && !collision
-      cockpit.update(run, inBus)
+      cockpit.update(run, inBus, control)
       door.rotation.y = run.phase === 'boarding' ? 1.48 * ease(run.elapsed / 0.64) *
         (1 - ease((run.elapsed - BOARDING_TIME + 0.83) / 0.83)) : 0
       spin += run.speed * dt / 0.52
@@ -249,7 +249,13 @@ export function createTrain(scene: T.Scene) {
   scene.add(root)
   for (let i = 0; i < 3; i++) {
     const z = i * 12.9 + 1.95
-    rounded(main, ivory, 0, 1.13, z, 2.92, 1.25, 12.65, 0.21)
+    if (i === 0) {
+      rounded(main, ivory, 0, 0.765, z, 2.88, 0.47, 12.65, 0.14)
+      for (const side of [-1, 1])
+        rounded(main, ivory, side * 1.358, 1.24, z, 0.204, 1.06, 12.65, 0.087)
+    } else {
+      rounded(main, ivory, 0, 1.13, z, 2.92, 1.25, 12.65, 0.21)
+    }
     rounded(main, navy, 0, 0.52, z, 2.71, 0.51, 12.61, 0.094)
     rounded(main, ivory, 0, 3.2, z, 2.89, 0.40, 12.71, 0.17)
     box(main, graphite, 0, 2.37, z + 6.22, 2.87, 1.36, 0.16)

@@ -141,8 +141,8 @@ export function createGame(
         eye.set(landscape ? -0.68 : -0.55, landscape ? 2.33 : 2.31, landscape ? -1.65 : -1.55)
         aim.set(-0.66 + Math.sin(yaw) * 23, 0.04 + pitch * 13, -Math.cos(yaw) * 25)
       } else {
-        eye.set(0.05, landscape ? 2.25 : 2.31, landscape ? 3.06 : 3.25)
-        aim.set(Math.sin(yaw) * 10, 1.49 + pitch * 7, -Math.cos(yaw) * 7.5)
+        eye.set(landscape ? 0.64 : 0.51, 2.04, landscape ? 2.89 : 3.01)
+        aim.set(-0.39 + Math.sin(yaw) * 10, 1.61 + pitch * 7, -Math.cos(yaw) * 7.5)
       }
       bus.root.updateWorldMatrix(true, false)
       eye.applyMatrix4(bus.root.matrixWorld)
@@ -178,7 +178,9 @@ export function createGame(
     const measured = last ? now - last : 16
     const dt = Math.min(0.045, measured / 1000)
     last = now
-    if (!paused) advance(run, dt, run.phase === 'drive' ? settings.readControls() : zero, assisted)
+    const driving = !paused && run.phase === 'drive'
+    const control = driving ? settings.readControls() : zero
+    if (!paused) advance(run, dt, control, assisted)
     if (phase !== run.phase) onPhase()
     refresh += dt
     if (refresh > 0.085) {
@@ -190,7 +192,10 @@ export function createGame(
     gate += ((crossingActive ? 1 : 0) - gate) * (1 - Math.exp(-dt * 3))
     renderInterval += dt
     railway.update(gate, renderInterval)
-    bus.update(run, paused ? 0 : dt, cameraView)
+    bus.update(run, paused ? 0 : dt, cameraView, {
+      gas: driving && (control.gas || assisted) && !control.brake,
+      brake: driving && control.brake,
+    })
     train.update(run, cameraView === 'train')
     particles(run, reducedMotion)
     shot(dt)
