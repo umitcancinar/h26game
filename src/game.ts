@@ -89,6 +89,7 @@ export function createGame(
     renderer.setSize(width, height, false)
     camera.aspect = width / height
     camera.updateProjectionMatrix()
+    cameraMoved = true
   }
   const observer = new ResizeObserver(size)
   observer.observe(host)
@@ -111,7 +112,13 @@ export function createGame(
   function shot(dt: number) {
     const cinematic = run.phase === 'approach' || run.phase === 'impact' || run.phase === 'crashed' || run.phase === 'decision' || run.phase === 'stopped'
     const landscape = camera.aspect >= 1
-    const field = cameraView === 'outside' ? landscape ? 48 : 65 : landscape ? 58 : 72
+    const fields = {
+      outside: landscape ? 48 : 65,
+      bus: landscape ? 57 : 70,
+      passenger: landscape ? 60 : 70,
+      train: landscape ? 57 : 71,
+    }
+    const field = fields[cameraView]
     if (field !== camera.fov) {
       camera.fov = field
       camera.updateProjectionMatrix()
@@ -129,15 +136,20 @@ export function createGame(
       }
       const x = eye.x - aim.x, z = eye.z - aim.z
       eye.set(aim.x + Math.cos(yaw) * x - Math.sin(yaw) * z, eye.y + pitch * 6, aim.z + Math.sin(yaw) * x + Math.cos(yaw) * z)
-    } else if (cameraView === 'bus') {
-      eye.set(-0.75, 2.25, -1.99)
-      aim.set(-0.75 + Math.sin(yaw) * 22, 0.85 + pitch * 12, -Math.cos(yaw) * 24)
+    } else if (cameraView === 'bus' || cameraView === 'passenger') {
+      if (cameraView === 'bus') {
+        eye.set(landscape ? -0.68 : -0.55, landscape ? 2.33 : 2.31, landscape ? -1.65 : -1.55)
+        aim.set(-0.66 + Math.sin(yaw) * 23, 0.04 + pitch * 13, -Math.cos(yaw) * 25)
+      } else {
+        eye.set(0.05, landscape ? 2.25 : 2.31, landscape ? 3.06 : 3.25)
+        aim.set(Math.sin(yaw) * 10, 1.49 + pitch * 7, -Math.cos(yaw) * 7.5)
+      }
       bus.root.updateWorldMatrix(true, false)
       eye.applyMatrix4(bus.root.matrixWorld)
       aim.applyMatrix4(bus.root.matrixWorld)
     } else {
-      eye.set(-0.64, 2.57, -3.36)
-      aim.set(-0.4 + Math.sin(yaw) * 24, 1.89 + pitch * 12, -Math.cos(yaw) * 45)
+      eye.set(landscape ? -0.47 : -0.18, 2.48, landscape ? -2.70 : -2.40)
+      aim.set(-0.29 + Math.sin(yaw) * 29, -1.64 + pitch * 20, -Math.cos(yaw) * 43)
       train.root.updateWorldMatrix(true, false)
       eye.applyMatrix4(train.root.matrixWorld)
       aim.applyMatrix4(train.root.matrixWorld)
@@ -178,7 +190,7 @@ export function createGame(
     gate += ((crossingActive ? 1 : 0) - gate) * (1 - Math.exp(-dt * 3))
     renderInterval += dt
     railway.update(gate, renderInterval)
-    bus.update(run, paused ? 0 : dt, cameraView !== 'bus')
+    bus.update(run, paused ? 0 : dt, cameraView)
     train.update(run, cameraView === 'train')
     particles(run, reducedMotion)
     shot(dt)
@@ -223,6 +235,7 @@ export function createGame(
     decide(enabled: boolean) { decide(run, enabled); settings.update(run, cameraView) },
     replay() { replayDecision(run); setView('outside'); settings.update(run, cameraView) },
     resume() { resumeRun(run); settings.update(run, cameraView) },
+    center() { yaw = pitch = 0; cameraMoved = true },
     look(dx: number, dy: number) {
       yaw = clamp(yaw - dx * 0.004, -1.35, 1.35)
       pitch = clamp(pitch - dy * 0.005, -0.61, 0.75)

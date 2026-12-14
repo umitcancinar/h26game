@@ -23,6 +23,7 @@ const iconPaths = {
   route: 'M6 20a2 2 0 1 1 0-4 2 2 0 1 1 0 4z M18 8a2 2 0 1 1 0-4 2 2 0 1 1 0 4zM8 18h8a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8',
   check: 'm5 12 4 4L19 6',
   cross: 'M6 6l12 12M6 18 18 6',
+  center: 'M8 3H3v5m13-5h5v5m0 8v5h-5M3 16v5h5m6-9a2 2 0 1 1-4 0 2 2 0 1 1 4 0z',
 } as const
 
 type Icon = keyof typeof iconPaths
@@ -72,6 +73,10 @@ app.innerHTML = `
       <div class="objective-icon">${icon('route')}</div>
       <div><span id="chapter">RİNG 01 · BİNİŞ</span><strong id="objective-title">Öğrenciler biniyor</strong><p id="objective-note">Kapılar açık. Yolcuları bekle.</p></div>
     </section>
+    <div class="cabin-tools" id="cabin-tools" hidden>
+      <button class="cabin-angle" data-action="bus-angle" hidden>${icon('view')} <span>Yolcu bölümü</span></button>
+      <button class="square" data-action="center" aria-label="Bakışı ortala" title="Bakışı ortala">${icon('center')}</button>
+    </div>
     <div class="hud-bottom">
       <section class="telemetry" aria-label="Sürüş göstergeleri">
         <div class="speed-tile"><strong id="speed">0</strong><span>KM/SA</span></div>
@@ -116,6 +121,9 @@ const assistButton = $<HTMLButtonElement>('[data-action="assist"]')
 const resultButton = $<HTMLButtonElement>('[data-action="result"]')
 const driveInput = $('#drive-input')
 const keyboardHelp = $('#keyboard-help')
+const cabinTools = $('#cabin-tools')
+const busAngle = $<HTMLButtonElement>('[data-action="bus-angle"]')
+const busAngleLabel = busAngle.querySelector('span')!
 const cameras = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-camera]'))
 const sound = createSound()
 const keys = new Set<string>()
@@ -167,8 +175,13 @@ function update(run: Run, view: CameraView) {
   fill(riders, `${run.boarded} / ${PASSENGERS} yolcu`)
   fill(comfort, `Konfor %${Math.round(run.comfort)}`)
   progress.style.transform = `scaleX(${Math.max(0, Math.min(1, (START - run.z) / (START - FINISH)))})`
+  const inBus = view === 'bus' || view === 'passenger'
+  cabinTools.hidden = view === 'outside'
+  busAngle.hidden = !inBus
+  fill(busAngleLabel, view === 'passenger' ? 'Sürücü koltuğu' : 'Yolcu bölümü')
+  gameShell.dataset.view = view
   cameras.forEach(button => {
-    const selected = button.dataset.camera === view ? 'true' : 'false'
+    const selected = button.dataset.camera === (inBus ? 'bus' : view) ? 'true' : 'false'
     if (button.getAttribute('aria-pressed') !== selected) button.setAttribute('aria-pressed', selected)
   })
   if (speedTick++ % 2 === 0) sound.speed(run.speed, !paused && run.phase === 'drive')
@@ -338,7 +351,7 @@ app.addEventListener('click', event => {
         <ul class="help-list">
           <li><strong>Klavye</strong> W veya ↑ gaz, S veya ↓ fren, A ve D yön.</li>
           <li><strong>Dokunmatik</strong> Gaz ve fren pedallarını, yön oklarını kullan.</li>
-          <li><strong>Kameralar</strong> 1 dış, 2 otobüs, 3 tren. Bakmak için sahneyi sürükle.</li>
+          <li><strong>Kameralar</strong> 1 dış, 2 otobüs, 3 tren, 4 yolcu bölümü. Etrafa bakmak için sahneyi sürükle, ortalamak için Home tuşuna bas.</li>
           <li><strong>Otomatik sürüş</strong> İstersen hızı servis kontrol etsin.</li>
         </ul><div class="dialog-actions">${mainAction('start', 'Oyuna başla')}</div>`, 'help')
       break
@@ -359,6 +372,14 @@ app.addEventListener('click', event => {
       assisted = !assisted
       game?.assist(assisted)
       assistButton.setAttribute('aria-pressed', String(assisted))
+      viewport.focus()
+      break
+    case 'bus-angle':
+      game?.setView(game.view() === 'passenger' ? 'bus' : 'passenger')
+      viewport.focus()
+      break
+    case 'center':
+      game?.center()
       viewport.focus()
       break
     case 'choose-on':
@@ -403,8 +424,12 @@ window.addEventListener('keydown', event => {
     pause()
   }
   if (panel.open || event.altKey || event.metaKey || event.ctrlKey) return
-  const option = { Digit1: 'outside', Digit2: 'bus', Digit3: 'train' }[event.code] as CameraView | undefined
+  const option = { Digit1: 'outside', Digit2: 'bus', Digit3: 'train', Digit4: 'passenger' }[event.code] as CameraView | undefined
   if (option) game.setView(option)
+  if (event.code === 'Home') {
+    event.preventDefault()
+    game.center()
+  }
   if (driveKeys.has(event.code)) {
     if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return
     event.preventDefault()

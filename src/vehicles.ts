@@ -1,6 +1,7 @@
 import * as T from 'three'
-import { attachBatch, box, canvasMap, glow, paint, rod, rounded, sign, sphere } from './mesh'
-import { BOARDING_TIME, ease, PASSENGERS, type Run } from './model'
+import { attachBatch, box, canvasMap, glow, paint, rounded, sign, sphere } from './mesh'
+import { busCockpit, busSalon, trainCockpit } from './cabins'
+import { BOARDING_TIME, ease, PASSENGERS, type CameraView, type Run } from './model'
 
 const ivory = paint('#e5ded0', 0.13, 0.46)
 const navy = paint('#223851', 0.2, 0.56)
@@ -55,42 +56,20 @@ function contactShadow(parent: T.Object3D, width: number, length: number) {
 }
 
 function seat(parent: T.Group, x: number, z: number, upholstery = navy, driver = false) {
-  const width = driver ? 0.6 : 0.51
-  rounded(parent, graphite, x, 0.83, z, 0.29, 0.46, 0.23, 0.04)
-  rounded(parent, upholstery, x, 1.075, z, width, 0.17, 0.55)
-  rounded(parent, upholstery, x, 1.43, z + 0.24, width, 0.69, 0.158).rotation.x = -0.08
-  rounded(parent, graphite, x, 1.79, z + 0.28, width * 0.76, 0.16, 0.16)
-  for (const side of [-1, 1]) rounded(parent, graphite, x + side * width * 0.47, 1.32, z, 0.052, 0.075, 0.44)
-}
-
-function instruments(parent: T.Group, x: number, y: number, z: number, width: number, label: string) {
-  const map = canvasMap(256, 128, () => {})
-  const ctx = (map.image as HTMLCanvasElement).getContext('2d')!
-  const material = new T.MeshBasicMaterial({ map })
-  const display = new T.Mesh(new T.PlaneGeometry(width, width * 0.48), material)
-  display.position.set(x, y, z)
-  display.rotation.x = -0.24
-  parent.add(display)
-  let last = ''
-  return (speed: number, alert: boolean) => {
-    const kmh = Math.round(speed * 3.6)
-    const key = `${kmh}:${alert}`
-    if (key === last) return
-    last = key
-    ctx.fillStyle = '#111e28'
-    ctx.fillRect(0, 0, 256, 128)
-    ctx.fillStyle = alert ? '#f8c789' : '#90c0b5'
-    ctx.fillRect(13, 16, 4, 96)
-    ctx.font = 'bold 20px Arial'
-    ctx.fillText(alert ? 'GEÇİT UYARISI' : label, 31, 36)
-    ctx.fillStyle = '#e5f2e6'
-    ctx.font = 'bold 62px Arial'
-    ctx.fillText(String(kmh), 28, 103)
-    ctx.fillStyle = '#9cabb2'
-    ctx.font = 'bold 19px Arial'
-    ctx.fillText('KM/SA', 144, 100)
-    map.needsUpdate = true
+  const width = driver ? 0.62 : 0.53
+  const accent = paint(driver ? '#626670' : '#62697f', 0.04, 0.94)
+  rounded(parent, graphite, x, 0.863, z, 0.29, 0.41, 0.27, 0.041)
+  rounded(parent, graphite, x, 1.022, z, width, 0.102, 0.59, 0.06)
+  rounded(parent, upholstery, x, 1.097, z - 0.027, width, 0.159, 0.60, 0.069)
+  rounded(parent, upholstery, x, 1.412, z + 0.254, width, 0.73, 0.186, 0.073).rotation.x = -0.09
+  rounded(parent, accent, x, 1.44, z + 0.345, width * 0.64, 0.46, 0.027, 0.013).rotation.x = -0.09
+  rounded(parent, graphite, x, 1.80, z + 0.282, width * 0.79, 0.185, 0.181, 0.061)
+  rounded(parent, accent, x, 1.821, z + 0.361, width * 0.64, 0.085, 0.025, 0.015)
+  for (const side of [-1, 1]) {
+    rounded(parent, graphite, x + side * width * 0.47, 1.28, z - 0.065, 0.061, 0.071, 0.42, 0.029)
+    box(parent, silver, x + side * width * 0.45, 1.250, z + 0.09, 0.027, 0.14, 0.044)
   }
+  if (!driver) rounded(parent, graphite, x, 1.31, z + 0.366, width * 0.7, 0.129, 0.018, 0.007)
 }
 
 function student(colors: [string, string, string]) {
@@ -123,7 +102,11 @@ export function createBus(scene: T.Scene) {
   const chassis = new T.Group(), windows = new T.Group(), interior = new T.Group()
   root.add(chassis, windows, interior)
   contactShadow(root, 4.35, 9.1)
-  rounded(chassis, ivory, 0, 1.016, 0.09, 2.56, 1.12, 7.45, 0.25)
+  // The side panels surround the aisle rather than filling the cabin volume.
+  rounded(chassis, ivory, 0, 0.54, 0.09, 2.49, 0.34, 7.36, 0.13)
+  rounded(chassis, ivory, -1.189, 0.991, 0.09, 0.188, 1.03, 7.37, 0.085)
+  rounded(chassis, ivory, 1.189, 0.991, 0.59, 0.188, 1.03, 6.37, 0.085)
+  rounded(chassis, ivory, 0, 0.99, 3.698, 2.51, 1.02, 0.198, 0.089)
   rounded(chassis, graphite, 0, 0.536, -3.70, 2.46, 0.25, 0.2, 0.08)
   rounded(chassis, graphite, 0, 0.48, 3.67, 2.48, 0.26, 0.21, 0.07)
   rounded(chassis, ivory, 0, 2.99, 0.03, 2.59, 0.36, 7.34, 0.17)
@@ -160,16 +143,15 @@ export function createBus(scene: T.Scene) {
     glassShard.add(new T.Mesh(geom, glass))
   }
   for (const side of [-1, 1]) {
-    rounded(chassis, navy, side * 1.287, 1.43, 0.07, 0.036, 0.158, 6.98, 0.012)
-    box(chassis, gold, side * 1.292, 1.325, 0.07, 0.037, 0.042, 6.98)
+    const trimLength = side === 1 ? 5.96 : 6.98
+    const trimCenter = side === 1 ? 0.59 : 0.07
+    rounded(chassis, navy, side * 1.287, 1.43, trimCenter, 0.036, 0.158, trimLength, 0.012)
+    box(chassis, gold, side * 1.292, 1.325, trimCenter, 0.037, 0.042, trimLength)
     for (const z of [-3.48, -2.33, -1.16, 0.08, 1.3, 2.57, 3.53])
       rounded(chassis, graphite, side * 1.238, 2.18, z, 0.125, 1.38, 0.076, 0.014)
     for (const z of [-2.89, -1.77, -0.55, 0.69, 1.93, 3.04]) {
       if (side === 1 && z < -1.77) continue
       box(windows, glass, side * 1.29, 2.188, z, 0.022, 1.23, z === 3.04 ? 0.98 : 1.16)
-      for (const across of [-0.45, 0.45]) {
-        box(interior, paint('#806b61'), side * 1.21, 2.61, z + across, 0.054, 0.271, 0.1)
-      }
     }
     sign(chassis, ['ERZİNCAN BİNALİ YILDIRIM', 'ÜNİVERSİTESİ'], 4.95, 0.67, side * 1.307, 1.039, 0.32,
       { angle: side * Math.PI / 2, fill: '', color: '#1b2a45', size: 82 })
@@ -184,8 +166,11 @@ export function createBus(scene: T.Scene) {
   }
   const door = new T.Group()
   door.position.set(1.296, 0, -3.47)
-  rounded(door, graphite, 0, 1.64, 0.545, 0.105, 2.36, 1.07, 0.039)
-  box(door, glass, 0.059, 1.83, 0.55, 0.021, 1.63, 0.88)
+  for (const z of [0.044, 1.045])
+    rounded(door, graphite, 0, 1.64, z, 0.105, 2.36, 0.084, 0.039)
+  rounded(door, graphite, 0, 2.786, 0.545, 0.105, 0.13, 1.07, 0.04)
+  rounded(door, graphite, 0, 0.89, 0.545, 0.103, 0.77, 1.07, 0.041)
+  box(door, glass, 0.026, 1.979, 0.55, 0.021, 1.55, 0.95)
   rounded(door, ivory, 0.067, 0.76, 0.55, 0.044, 0.64, 0.96, 0.032)
   box(door, gold, 0.084, 1.146, 0.55, 0.042, 0.055, 0.91)
   root.add(door)
@@ -195,33 +180,11 @@ export function createBus(scene: T.Scene) {
     seat(interior, -0.78, z)
     seat(interior, 0.78, z)
   }
-  seat(interior, -0.71, -2.13, graphite, true)
-  rounded(interior, graphite, 0, 1.70, -3.451, 2.30, 0.43, 0.74, 0.10)
-  rounded(interior, paint('#394255'), -0.71, 1.79, -3.11, 0.74, 0.14, 0.49, 0.061)
-  rounded(interior, paint('#383840'), 0.04, 1.86, -3.31, 1.62, 0.07, 0.31, 0.034)
-  for (const x of [-0.05, 0.28, 0.8]) {
-    rounded(interior, graphite, x, 1.81, -3.095, 0.21, 0.091, 0.041, 0.023)
-    for (let i = 0; i < 3; i++) box(interior, silver, x, 1.793 + i * 0.024, -3.067, 0.169, 0.008, 0.014)
-  }
-  for (let i = 0; i < 5; i++) {
-    rounded(interior, i === 0 ? glow('#d88561') : paint('#506474'), 0.05 + i * 0.103, 1.734, -2.98, 0.067, 0.052, 0.038, 0.009)
-  }
-  // The small screen, wheel and seams remain legible in the driver camera.
-  const wheelRing = new T.Mesh(new T.TorusGeometry(0.256, 0.03, 9, 28), rubber)
-  wheelRing.position.set(-0.71, 1.72, -2.9)
-  wheelRing.rotation.x = -0.42
-  interior.add(wheelRing)
-  rounded(interior, graphite, -0.71, 1.716, -2.87, 0.36, 0.073, 0.07, 0.022)
-  rounded(interior, silver, -0.71, 1.71, -2.823, 0.088, 0.05, 0.023, 0.016)
-  const dash = instruments(interior, -0.71, 1.91, -3.09, 0.32, 'RİNG 01')
-  for (const z of [-1.8, -0.66, 0.5, 1.66, 2.82]) {
-    box(interior, glow('#ffdfac'), 0, 2.825, z, 0.42, 0.024, 0.109)
-  }
-  const rail = new T.Vector3()
-  rod(interior, gold, rail.set(-1.06, 2.64, -1.7).clone(), rail.set(-1.06, 2.64, 2.9), 0.025)
-  rod(interior, gold, rail.set(1.06, 2.64, -1.7).clone(), rail.set(1.06, 2.64, 2.9), 0.025)
+  seat(interior, -0.68, -1.81, graphite, true)
+  busSalon(interior)
   attachBatch(chassis)
   attachBatch(interior)
+  const cockpit = busCockpit(interior)
 
   const wheels = [-1.12, 1.12].flatMap(x => [-1.72, 1.71].map(z => wheel(root, x, z, 0.52)))
   const palette: [string, string, string][] = [
@@ -238,7 +201,7 @@ export function createBus(scene: T.Scene) {
   let spin = 0
   return {
     root,
-    update(run: Run, dt: number, outside: boolean) {
+    update(run: Run, dt: number, view: CameraView) {
       const collision = run.phase === 'impact' || run.phase === 'crashed'
       const bend = collision ? run.slide : 0
       const bounce = run.phase === 'impact' ? Math.sin(Math.PI * Math.min(1, run.elapsed / 0.78)) * 0.23 : 0
@@ -247,8 +210,9 @@ export function createBus(scene: T.Scene) {
       chassis.scale.set(1 - bend * 0.21, 1 - bend * 0.14, 1 - bend * 0.04)
       chassis.position.y = -0.08 * bend
       glassShard.visible = collision
-      windows.visible = outside && !collision
-      if (!outside) dash(run.speed, false)
+      const inBus = view === 'bus' || view === 'passenger'
+      windows.visible = !inBus && !collision
+      cockpit.update(run, inBus)
       door.rotation.y = run.phase === 'boarding' ? 1.48 * ease(run.elapsed / 0.64) *
         (1 - ease((run.elapsed - BOARDING_TIME + 0.83) / 0.83)) : 0
       spin += run.speed * dt / 0.52
@@ -307,29 +271,19 @@ export function createTrain(scene: T.Scene) {
     rounded(main, light, side * 0.966, 1.248, -4.76, 0.377, 0.139, 0.046, 0.029)
     box(main, ivory, side * 1.391, 2.4, -4.51, 0.23, 1.48, 0.25)
   }
-  box(main, graphite, 0, 2.431, -4.646, 0.088, 1.321, 0.081)
+  box(main, graphite, 0, 2.431, -4.646, 0.056, 1.321, 0.067)
   box(windows, glass, 0, 2.433, -4.59, 2.61, 1.291, 0.067)
   sign(main, ['ANADOLU 26'], 1.31, 0.26, 0, 1.672, -4.665, { angle: Math.PI, size: 98, fill: '#203951' })
-  rounded(cabin, paint('#384956'), 0, 1.54, -3.82, 2.65, 0.34, 1.58, 0.082)
-  rounded(cabin, graphite, 0, 1.98, -4.255, 2.57, 0.31, 0.66)
-  rounded(cabin, navy, 0, 2.175, -4.233, 2.36, 0.08, 0.63, 0.036)
-  rounded(cabin, graphite, -0.63, 2.22, -4.14, 0.63, 0.26, 0.19, 0.048)
-  const dash = instruments(cabin, -0.63, 2.23, -4.036, 0.49, 'ANADOLU 26')
-  for (let i = 0; i < 7; i++) {
-    rounded(cabin, i === 4 ? glow('#d27952') : paint('#747d84'), -0.22 + i * 0.146, 2.245, -3.99, 0.073, 0.041, 0.083, 0.012)
-  }
-  rod(cabin, graphite, new T.Vector3(0.81, 2.17, -4.11), new T.Vector3(0.86, 2.34, -4.04), 0.034)
-  rounded(cabin, gold, 0.863, 2.35, -4.03, 0.22, 0.081, 0.075)
-  seat(cabin, -0.65, -2.82, graphite, true)
+  seat(cabin, -0.56, -2.80, graphite, true)
+  const cockpit = trainCockpit(cabin)
   attachBatch(main)
-  attachBatch(cabin)
   return {
     root,
     update(run: Run, inCabin: boolean) {
       root.position.set(run.trainX, 0.17, 0)
       windows.visible = !inCabin
       cabin.visible = inCabin
-      if (inCabin) dash(run.trainSpeed, run.hemzkom === true)
+      if (inCabin) cockpit(run)
     },
   }
 }

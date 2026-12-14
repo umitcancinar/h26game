@@ -1,4 +1,4 @@
-export type CameraView = 'bus' | 'outside' | 'train'
+export type CameraView = 'bus' | 'passenger' | 'outside' | 'train'
 export type Phase = 'boarding' | 'drive' | 'decision' | 'approach' | 'stopped' | 'impact' | 'crashed' | 'arrived'
 export type Control = { gas: boolean; brake: boolean; steer: number }
 

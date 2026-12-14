@@ -7,8 +7,8 @@ Erzincan'da geçen, mobil ve masaüstü tarayıcılarda oynanan bir 3B kampüs r
 | Kontrol | Masaüstü | Dokunmatik |
 | --- | --- | --- |
 | Sürüş | W/S veya ↑/↓, A/D veya ←/→ | Gaz, fren ve yön düğmeleri |
-| Kamera | 1 Dış, 2 Otobüs, 3 Tren | Üstteki kamera düğmeleri |
-| Etrafa bak | Görüntüyü fareyle sürükle | Görüntüyü parmağınla sürükle |
+| Kamera | 1 Dış, 2 Otobüs, 3 Tren, 4 Yolcu bölümü | Üstteki kamera düğmeleri ve otobüs içi yolcu düğmesi |
+| Etrafa bak | Görüntüyü fareyle sürükle, Home ile ortala | Görüntüyü parmağınla sürükle, kabinlerde hedef düğmesiyle ortala |
 | Duraklat | Escape veya üst çubuktaki düğme | Üst çubuktaki düğme |
 
 Otomatik sürüş, gaz vermeden seferi denemeye olanak tanır. Harita ve yapılar fotoğraflardan esinlenen temsili oyun modelleridir.
