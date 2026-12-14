@@ -1,0 +1,459 @@
+import '@fontsource-variable/manrope'
+import '@fontsource/barlow-condensed/latin-700.css'
+import '@fontsource/barlow-condensed/latin-ext-700.css'
+import '@fontsource/barlow-condensed/latin-800.css'
+import '@fontsource/barlow-condensed/latin-ext-800.css'
+import './style.css'
+import { createSound } from './audio'
+import { FINISH, PASSENGERS, START, STOPS, scoreRun, type CameraView, type Run } from './model'
+
+const iconPaths = {
+  play: 'M9 5.5 19 12 9 18.5z',
+  arrow: 'M4 12h15m-6-6 6 6-6 6',
+  bus: 'M5 17V6c0-2 14-2 14 0v11M5 17h14m-12 0v3m10-3v3M5 11h14M8 14h1m6 0h1',
+  view: 'M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+  train: 'M6 15V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v9l-2 2H8z M6 10h12m-8 4h.1m3.9 0h.1M9 17l-3 4m9-4 3 4',
+  pause: 'M9 5v14m6-14v14',
+  speaker: 'M4 9h4l5-4v14l-5-4H4z M16 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12',
+  mute: 'M4 9h4l5-4v14l-5-4H4z M17 9l5 6m0-6-5 6',
+  left: 'm15 5-7 7 7 7',
+  right: 'm9 5 7 7-7 7',
+  up: 'm6 14 6-6 6 6',
+  stop: 'M7 7h10v10H7z',
+  route: 'M6 20a2 2 0 1 1 0-4 2 2 0 1 1 0 4z M18 8a2 2 0 1 1 0-4 2 2 0 1 1 0 4zM8 18h8a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8',
+  check: 'm5 12 4 4L19 6',
+  cross: 'M6 6l12 12M6 18 18 6',
+} as const
+
+type Icon = keyof typeof iconPaths
+const icon = (name: Icon) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${iconPaths[name]}"/></svg>`
+const app = document.querySelector<HTMLDivElement>('#app')!
+app.innerHTML = `
+  <main class="menu" id="menu">
+    <header class="menu-bar">
+      <a class="game-brand" href="./"><img src="./mark.svg" alt="" width="37" height="37"><span>SON TESLİM<small>EBYÜ ’26</small></span></a>
+      <button class="quiet menu-help" data-action="help">Nasıl oynanır? ${icon('arrow')}</button>
+    </header>
+    <section class="hero" aria-labelledby="game-title">
+      <div class="hero-copy">
+        <p class="overline"><span></span> ERZİNCAN · AKŞAM SERVİSİ</p>
+        <h1 id="game-title">SON<br><em>TESLİM</em></h1>
+        <p class="hero-description">Öğrencileri yurda götür. Raylarda vereceğin karar, seferin sonunu belirleyecek.</p>
+        <div class="menu-actions">
+          <button class="primary" data-action="start">${icon('play')} Oyuna başla ${icon('arrow')}</button>
+        </div>
+      </div>
+      <div class="hero-route" aria-label="Sefer rotası">
+        <span>${icon('route')} RİNG 01</span>
+        <strong>Öğrenci yurdu</strong><i></i><strong>Yerleşke yurdu</strong>
+      </div>
+    </section>
+  </main>
+
+  <main class="game" id="game" hidden>
+    <div class="viewport" id="viewport" tabindex="0"></div>
+    <div class="loading" id="loading" role="status" hidden><span></span><strong>Kampüs hazırlanıyor</strong></div>
+    <header class="hud-top">
+      <div class="hud-trip">
+        <img src="./mark.svg" alt="" width="35" height="35">
+        <div><span>RİNG 01</span><strong>Son Teslim</strong></div>
+      </div>
+      <nav class="cameras" aria-label="Kamera seçimi">
+        <button data-camera="outside" aria-label="Dış kamera" aria-pressed="true">${icon('view')} <span>Dış</span></button>
+        <button data-camera="bus" aria-label="Otobüs içi kamera" aria-pressed="false">${icon('bus')} <span>Otobüs</span></button>
+        <button data-camera="train" aria-label="Tren kabini kamerası" aria-pressed="false">${icon('train')} <span>Tren</span></button>
+      </nav>
+      <div class="hud-tools">
+        <button class="square" data-action="audio" aria-label="Sesi kapat" aria-pressed="true">${icon('speaker')}</button>
+        <button class="square" data-action="pause" aria-label="Duraklat">${icon('pause')}</button>
+      </div>
+    </header>
+    <section class="objective" aria-label="Görev">
+      <div class="objective-icon">${icon('route')}</div>
+      <div><span id="chapter">RİNG 01 · BİNİŞ</span><strong id="objective-title">Öğrenciler biniyor</strong><p id="objective-note">Kapılar açık. Yolcuları bekle.</p></div>
+    </section>
+    <div class="hud-bottom">
+      <section class="telemetry" aria-label="Sürüş göstergeleri">
+        <div class="speed-tile"><strong id="speed">0</strong><span>KM/SA</span></div>
+        <div class="route-tile">
+          <div class="route-info"><span id="riders">0 / ${PASSENGERS} yolcu</span><span id="comfort">Konfor %100</span></div>
+          <div class="route-progress" aria-hidden="true"><i id="progress"></i><b></b><b></b><b></b><b></b></div>
+          <div class="route-labels"><span>Yurt</span><span>Geçit</span><span>Yerleşke</span></div>
+        </div>
+      </section>
+      <button class="assist" data-action="assist" aria-pressed="false">Otomatik sürüş</button>
+      <button class="assist" data-action="result" hidden>Sefer sonucu</button>
+    </div>
+    <div class="drive-input" id="drive-input" aria-label="Sürüş kontrolleri">
+      <div class="direction">
+        <button data-control="left" aria-label="Sola dön">${icon('left')}</button>
+        <button data-control="right" aria-label="Sağa dön">${icon('right')}</button>
+      </div>
+      <div class="pedals">
+        <button data-control="brake" aria-label="Fren">${icon('stop')}<span>Fren</span></button>
+        <button data-control="gas" aria-label="Gaz">${icon('up')}<span>Gaz</span></button>
+      </div>
+    </div>
+    <div class="keyboard-help" id="keyboard-help"><kbd>W</kbd> Gaz <kbd>S</kbd> Fren <kbd>A</kbd><kbd>D</kbd> Yön</div>
+  </main>
+  <dialog class="dialog" id="panel"></dialog>
+`
+
+const $ = <T extends HTMLElement = HTMLElement>(query: string) => document.querySelector<T>(query)!
+const menu = $('#menu')
+const gameShell = $('#game')
+const viewport = $('#viewport')
+const loading = $('#loading')
+const panel = $<HTMLDialogElement>('#panel')
+const objective = $('#objective-title')
+const note = $('#objective-note')
+const chapter = $('#chapter')
+const speed = $('#speed')
+const riders = $('#riders')
+const comfort = $('#comfort')
+const progress = $('#progress')
+const assistButton = $<HTMLButtonElement>('[data-action="assist"]')
+const resultButton = $<HTMLButtonElement>('[data-action="result"]')
+const driveInput = $('#drive-input')
+const keyboardHelp = $('#keyboard-help')
+const cameras = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-camera]'))
+const sound = createSound()
+const keys = new Set<string>()
+const touches = new Map<number, string>()
+let game: ReturnType<typeof import('./game')['createGame']> | undefined
+let assisted = false
+let booting = false
+let paused = false
+let speedTick = 0
+let highestRider = 0
+let currentChapter: Run['phase'] | undefined
+let openCard = ''
+
+const chapters: Record<Run['phase'], [string, string, string]> = {
+  boarding: ['BİNİŞ', 'Öğrenciler biniyor', 'Kapılar açık. Yolcuları bekle.'],
+  drive: ['SÜRÜŞ', 'Yerleşke yurduna git', 'Yolcuların konforu için hızını ve yönünü dengede tut.'],
+  decision: ['GEÇİT', 'Servis raylarda kaldı', 'Tren yaklaşıyor. Geçit korumasını seç.'],
+  approach: ['GEÇİT', 'Tren yaklaşıyor', 'Otobüsü ve yaklaşan treni üç kameradan takip et.'],
+  stopped: ['GEÇİT', 'Tren durdu', 'Yeniden çalıştır ve yerleşke yurduna devam et.'],
+  impact: ['GEÇİT', 'Çarpışma', 'Tren, raylarda kalan otobüse çarptı.'],
+  crashed: ['SONUÇ', 'Sefer tamamlanamadı', 'Geçitteki karara geri dönüp diğer sonucu gör.'],
+  arrived: ['VARIŞ', 'Teslim tamamlandı', 'Öğrenciler yerleşke yurduna ulaştı.'],
+}
+
+function fill(el: HTMLElement, value: string) {
+  if (el.textContent !== value) el.textContent = value
+}
+
+function update(run: Run, view: CameraView) {
+  if (run.phase !== currentChapter) {
+    currentChapter = run.phase
+    const [label, title, description] = chapters[run.phase]
+    gameShell.dataset.phase = run.phase
+    fill(chapter, `RİNG 01 · ${label}`)
+    fill(objective, title)
+    fill(note, run.phase === 'drive' && run.hemzkom ? 'Geçit açıldı. Varış durağına devam et.' : description)
+    const canDrive = run.phase === 'drive'
+    assistButton.hidden = !canDrive
+    driveInput.hidden = !canDrive
+    keyboardHelp.hidden = !canDrive
+    if (!canDrive) clearControls()
+  }
+  if (run.phase === 'approach') {
+    fill(note, run.hemzkom ? 'HEMZKOM makinisti uyardı. Tren fren yapıyor.' : 'Otomatik uyarı yok. Tren yaklaşmaya devam ediyor.')
+  } else if (run.phase === 'drive' && run.hemzkom === null && run.z < 13) {
+    fill(note, 'Motor tekliyor. Servis geçide girmeden hız kaybediyor.')
+  }
+  fill(speed, String(Math.round((view === 'train' ? run.trainSpeed : run.speed) * 3.6)))
+  fill(riders, `${run.boarded} / ${PASSENGERS} yolcu`)
+  fill(comfort, `Konfor %${Math.round(run.comfort)}`)
+  progress.style.transform = `scaleX(${Math.max(0, Math.min(1, (START - run.z) / (START - FINISH)))})`
+  cameras.forEach(button => {
+    const selected = button.dataset.camera === view ? 'true' : 'false'
+    if (button.getAttribute('aria-pressed') !== selected) button.setAttribute('aria-pressed', selected)
+  })
+  if (speedTick++ % 2 === 0) sound.speed(run.speed, !paused && run.phase === 'drive')
+  if (run.boarded > highestRider && run.phase === 'boarding') sound.cue('board')
+  highestRider = run.boarded
+}
+
+function open(title: string, kicker: string, text: string, body: string, kind: string) {
+  openCard = kind
+  panel.innerHTML = `
+    <div class="dialog-top"><span class="overline">${kicker}</span><button class="square" data-action="${['help', 'pause', 'error'].includes(kind) ? 'close' : 'home'}" aria-label="${['help', 'pause', 'error'].includes(kind) ? 'Kapat' : 'Ana menüye dön'}">${icon('cross')}</button></div>
+    <h2>${title}</h2><p>${text}</p>${body}
+  `
+  if (!panel.open) panel.showModal()
+  panel.querySelector<HTMLButtonElement>('.choices button, .dialog-actions .primary, .dialog-actions button')?.focus()
+}
+
+function closePanel() {
+  if (panel.open) panel.close()
+  openCard = ''
+}
+
+function mainAction(action: string, label: string) {
+  return `<button class="primary" data-action="${action}">${label} ${icon('arrow')}</button>`
+}
+
+function recordScore(value: number) {
+  try {
+    const best = Math.max(Number(localStorage.getItem('son-teslim-best')) || 0, value)
+    localStorage.setItem('son-teslim-best', String(best))
+    return best
+  } catch {
+    return value
+  }
+}
+
+function phaseChanged(run: Run) {
+  if (run.phase === 'decision') {
+    open('Geçitte kaldın', 'SEFER KARARI', 'Otobüs rayların üzerinde durdu. Yaklaşan trene otomatik uyarı iletilsin mi?', `
+      <div class="choices">
+        <button class="choice safe" data-action="choose-on"><span>01</span><strong>HEMZKOM var</strong><small>Uyarı makiniste iletilir.</small>${icon('arrow')}</button>
+        <button class="choice danger" data-action="choose-off"><span>02</span><strong>HEMZKOM yok</strong><small>Tren otomatik uyarı alamaz.</small>${icon('arrow')}</button>
+      </div>`, 'decision')
+  } else if (run.phase === 'approach') {
+    sound.cue('signal')
+  } else if (run.phase === 'stopped') {
+    sound.cue('safe')
+    open('Tren durdu', 'HEMZKOM · KORUNAN GEÇİT', 'Tren, otobüse ulaşmadan durdu. Servis yeniden çalışıyor.', `
+      <div class="dialog-actions">${mainAction('resume-drive', 'Seferi tamamla')}</div>`, 'stopped')
+  } else if (run.phase === 'impact') {
+    sound.cue('impact')
+  } else if (run.phase === 'crashed') {
+    crashResult()
+  } else if (run.phase === 'arrived') {
+    sound.cue('safe')
+    const score = scoreRun(run)
+    open('Teslim tamamlandı', 'YERLEŞKE YURDU · VARIŞ', 'Dört öğrenci yurda ulaştı. Daha dengeli bir sürüşle en iyi puanını geçebilirsin.', `
+      <dl class="final-score"><div><dt>Sefer puanı</dt><dd>${score}</dd></div><div><dt>En iyi puan</dt><dd>${recordScore(score)}</dd></div><div><dt>Yolcu konforu</dt><dd>%${Math.round(run.comfort)}</dd></div></dl>
+      <div class="dialog-actions">${mainAction('start', 'Yeniden oyna')}<button class="quiet" data-action="home">Ana menü</button></div>`, 'arrived')
+  }
+}
+
+function crashResult() {
+  resultButton.hidden = true
+  open('Sefer yarıda kaldı', 'HEMZKOM · UYARI YOK', 'Otomatik uyarı alamayan tren otobüse çarptı. Aynı geçide dön ve diğer seçeneği dene.', `
+    <div class="dialog-actions">${mainAction('retry', 'Kararı yeniden ver')}<button class="quiet" data-action="review">Sahneyi incele</button></div>`, 'crashed')
+}
+
+function readControls() {
+  const pressed = (keyboard: string[], touch: string) => keyboard.some(key => keys.has(key)) || Array.from(touches.values()).includes(touch)
+  return {
+    gas: pressed(['KeyW', 'ArrowUp'], 'gas'),
+    brake: pressed(['KeyS', 'ArrowDown', 'Space'], 'brake'),
+    steer: Number(pressed(['KeyD', 'ArrowRight'], 'right')) - Number(pressed(['KeyA', 'ArrowLeft'], 'left')),
+  }
+}
+
+function clearControls() {
+  keys.clear()
+  touches.clear()
+  driveInput.querySelectorAll('.held').forEach(item => item.classList.remove('held'))
+}
+
+async function start() {
+  if (booting) return
+  booting = true
+  sound.unlock()
+  closePanel()
+  menu.hidden = true
+  gameShell.hidden = false
+  loading.hidden = false
+  try {
+    if (!game) {
+      const { createGame } = await import('./game')
+      await new Promise(requestAnimationFrame)
+      game = createGame(viewport, {
+        readControls, update, phaseChanged,
+        lostContext: () => showError('3B bağlantısı kesildi. Sayfayı yenileyip tekrar deneyebilirsin.'),
+      })
+    }
+    highestRider = 0
+    currentChapter = undefined
+    paused = false
+    assisted = false
+    assistButton.setAttribute('aria-pressed', 'false')
+    resultButton.hidden = true
+    clearControls()
+    game.start()
+    viewport.focus()
+  } catch (error) {
+    console.error(error)
+    showError('3B sahne açılamadı. WebGL destekli bir tarayıcıda yeniden dene.')
+  } finally {
+    loading.hidden = true
+    booting = false
+  }
+}
+
+function showError(text: string) {
+  open('Oyun başlatılamadı', '3B SAHNE', text, `<div class="dialog-actions">${mainAction('home', 'Ana menü')}</div>`, 'error')
+}
+
+function home() {
+  closePanel()
+  game?.stop()
+  sound.speed(0, false)
+  clearControls()
+  gameShell.hidden = true
+  menu.hidden = false
+  $('[data-action="start"]').focus()
+}
+
+function pause() {
+  if (!game || phaseLocked()) return
+  if (paused) {
+    paused = false
+    game.pause(false)
+    closePanel()
+    viewport.focus()
+  } else {
+    paused = true
+    clearControls()
+    game.pause(true)
+    sound.speed(0, false)
+    open('Oyun duraklatıldı', 'RİNG 01', 'Sefer kaldığın yerden devam edecek.', `
+      <div class="dialog-actions">${mainAction('pause', 'Devam et')}<button class="quiet" data-action="home">Ana menü</button></div>`, 'pause')
+  }
+}
+
+function phaseLocked() {
+  return panel.open && openCard !== 'pause'
+}
+
+app.addEventListener('click', event => {
+  const target = (event.target as HTMLElement).closest<HTMLButtonElement>('button')
+  if (!target) return
+  if (target.dataset.camera) {
+    game?.setView(target.dataset.camera as CameraView)
+    viewport.focus()
+    return
+  }
+  switch (target.dataset.action) {
+    case 'start': void start(); break
+    case 'home': home(); break
+    case 'help':
+      open('Nasıl oynanır?', 'RİNG 01', 'Öğrencilerin binişini bekle, servisi sür ve geçitte bir karar ver.', `
+        <ul class="help-list">
+          <li><strong>Klavye</strong> W veya ↑ gaz, S veya ↓ fren, A ve D yön.</li>
+          <li><strong>Dokunmatik</strong> Gaz ve fren pedallarını, yön oklarını kullan.</li>
+          <li><strong>Kameralar</strong> 1 dış, 2 otobüs, 3 tren. Bakmak için sahneyi sürükle.</li>
+          <li><strong>Otomatik sürüş</strong> İstersen hızı servis kontrol etsin.</li>
+        </ul><div class="dialog-actions">${mainAction('start', 'Oyuna başla')}</div>`, 'help')
+      break
+    case 'pause': pause(); break
+    case 'close':
+      if (openCard === 'pause') pause()
+      else if (openCard === 'error') home()
+      else closePanel()
+      break
+    case 'audio': {
+      const enabled = sound.toggle()
+      target.innerHTML = icon(enabled ? 'speaker' : 'mute')
+      target.setAttribute('aria-pressed', String(enabled))
+      target.setAttribute('aria-label', enabled ? 'Sesi kapat' : 'Sesi aç')
+      break
+    }
+    case 'assist':
+      assisted = !assisted
+      game?.assist(assisted)
+      assistButton.setAttribute('aria-pressed', String(assisted))
+      viewport.focus()
+      break
+    case 'choose-on':
+    case 'choose-off':
+      closePanel()
+      game?.decide(target.dataset.action === 'choose-on')
+      viewport.focus()
+      break
+    case 'retry':
+      closePanel()
+      resultButton.hidden = true
+      game?.replay()
+      break
+    case 'review':
+      closePanel()
+      resultButton.hidden = false
+      viewport.focus()
+      break
+    case 'result':
+      crashResult()
+      break
+    case 'resume-drive':
+      closePanel()
+      game?.resume()
+      viewport.focus()
+      break
+  }
+})
+
+panel.addEventListener('cancel', event => {
+  event.preventDefault()
+  if (openCard === 'pause') pause()
+  else if (openCard === 'help') closePanel()
+  else if (openCard === 'error') home()
+})
+
+const driveKeys = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'])
+window.addEventListener('keydown', event => {
+  if (gameShell.hidden || !game) return
+  if (event.code === 'Escape' && !panel.open) {
+    event.preventDefault()
+    pause()
+  }
+  if (panel.open || event.altKey || event.metaKey || event.ctrlKey) return
+  const option = { Digit1: 'outside', Digit2: 'bus', Digit3: 'train' }[event.code] as CameraView | undefined
+  if (option) game.setView(option)
+  if (driveKeys.has(event.code)) {
+    if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return
+    event.preventDefault()
+    keys.add(event.code)
+  }
+})
+window.addEventListener('keyup', event => { keys.delete(event.code) })
+window.addEventListener('blur', clearControls)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    clearControls()
+    sound.speed(0, false)
+  }
+})
+
+driveInput.addEventListener('pointerdown', event => {
+  const target = (event.target as Element).closest<HTMLButtonElement>('[data-control]')
+  const control = target?.dataset.control
+  if (!target || !control) return
+  event.preventDefault()
+  target.setPointerCapture(event.pointerId)
+  target.classList.add('held')
+  touches.set(event.pointerId, control)
+})
+
+function releaseControl(event: PointerEvent) {
+  const control = touches.get(event.pointerId)
+  touches.delete(event.pointerId)
+  if (control && !Array.from(touches.values()).includes(control)) {
+    driveInput.querySelector(`[data-control="${control}"]`)?.classList.remove('held')
+  }
+}
+driveInput.addEventListener('pointerup', releaseControl)
+driveInput.addEventListener('pointercancel', releaseControl)
+driveInput.addEventListener('lostpointercapture', releaseControl)
+
+let drag: { id: number; x: number; y: number } | undefined
+viewport.addEventListener('pointerdown', event => {
+  if (!game || panel.open || event.button !== 0) return
+  viewport.setPointerCapture(event.pointerId)
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
+})
+viewport.addEventListener('pointermove', event => {
+  if (!drag || drag.id !== event.pointerId) return
+  game?.look(event.clientX - drag.x, event.clientY - drag.y)
+  drag.x = event.clientX
+  drag.y = event.clientY
+})
+viewport.addEventListener('lostpointercapture', () => { drag = undefined })
+
+// Keeping the route table in the model lets the alternate runs share the same checkpoints.
+progress.setAttribute('title', STOPS.map(stop => stop.title).join(' → '))

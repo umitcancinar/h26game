@@ -1,0 +1,13 @@
+{
+  "name": "Son Teslim · EBYÜ ’26",
+  "short_name": "Son Teslim",
+  "description": "Erzincan kampüs servisini sür ve geçitte kararını ver.",
+  "lang": "tr",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1016",
+  "theme_color": "#0b1016",
+  "icons": [{ "src": "./mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
