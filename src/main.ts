@@ -76,7 +76,7 @@ app.innerHTML = `
         <button data-camera="train" aria-label="Tren kabini kamerası" aria-pressed="false">${icon('train')} <span>Tren</span></button>
       </nav>
       <div class="hud-tools">
-        <button class="square" data-action="audio" aria-label="Sesi kapat" aria-pressed="true">${icon('speaker')}</button>
+        <button class="square" data-action="audio" aria-label="Sesi aç" aria-pressed="false">${icon('mute')}</button>
         <button class="square" data-action="pause" aria-label="Duraklat">${icon('pause')}</button>
       </div>
     </header>
@@ -137,7 +137,13 @@ const cabinTools = $('#cabin-tools')
 const busAngle = $<HTMLButtonElement>('[data-action="bus-angle"]')
 const busAngleLabel = busAngle.querySelector('span')!
 const cameras = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-camera]'))
-const sound = createSound()
+const audioButton = $<HTMLButtonElement>('[data-action="audio"]')
+const sound = createSound(playing => {
+  if (audioButton.getAttribute('aria-pressed') === String(playing)) return
+  audioButton.innerHTML = icon(playing ? 'speaker' : 'mute')
+  audioButton.setAttribute('aria-pressed', String(playing))
+  audioButton.setAttribute('aria-label', playing ? 'Sesi kapat' : 'Sesi aç')
+})
 const keys = new Set<string>()
 const touches = new Map<number, string>()
 let steeringDrag: { id: number; center: number; sensitivity: number } | undefined
@@ -328,7 +334,7 @@ function showError(text: string) {
 function home() {
   closePanel()
   game?.stop()
-  sound.silence()
+  sound.leave()
   clearControls()
   gameShell.hidden = true
   menu.hidden = false
@@ -339,6 +345,7 @@ function pause() {
   if (!game || phaseLocked()) return
   if (paused) {
     paused = false
+    sound.unlock()
     game.pause(false)
     closePanel()
     viewport.focus()
@@ -346,7 +353,7 @@ function pause() {
     paused = true
     clearControls()
     game.pause(true)
-    sound.silence()
+    sound.leave()
     open('Oyun duraklatıldı', 'RİNG 01', 'Sefer kaldığın yerden devam edecek.', `
       <div class="dialog-actions">${mainAction('pause', 'Devam et')}<button class="quiet" data-action="home">Ana menü</button></div>`, 'pause')
   }
@@ -359,12 +366,16 @@ function phaseLocked() {
 app.addEventListener('click', event => {
   const target = (event.target as HTMLElement).closest<HTMLButtonElement>('button')
   if (!target) return
+  const action = target.dataset.action
+  if (!gameShell.hidden && !paused && action !== 'audio' && action !== 'home' && action !== 'start') {
+    sound.unlock()
+  }
   if (target.dataset.camera) {
     game?.setView(target.dataset.camera as CameraView)
     viewport.focus()
     return
   }
-  switch (target.dataset.action) {
+  switch (action) {
     case 'start': void start(); break
     case 'home': home(); break
     case 'help':
@@ -382,13 +393,7 @@ app.addEventListener('click', event => {
       else if (openCard === 'error') home()
       else closePanel()
       break
-    case 'audio': {
-      const enabled = sound.toggle()
-      target.innerHTML = icon(enabled ? 'speaker' : 'mute')
-      target.setAttribute('aria-pressed', String(enabled))
-      target.setAttribute('aria-label', enabled ? 'Sesi kapat' : 'Sesi aç')
-      break
-    }
+    case 'audio': sound.toggle(); break
     case 'assist':
       assisted = !assisted
       game?.assist(assisted)
@@ -462,7 +467,15 @@ window.addEventListener('blur', clearControls)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     clearControls()
-    sound.silence()
+    sound.leave()
+  } else if (!gameShell.hidden && !paused) {
+    sound.unlock()
+  }
+})
+
+app.addEventListener('pointerup', event => {
+  if (!gameShell.hidden && !paused && (event.target as Element).closest('#viewport, #drive-input')) {
+    sound.unlock()
   }
 })
 
@@ -470,7 +483,6 @@ driveInput.addEventListener('pointerdown', event => {
   const target = (event.target as Element).closest<HTMLButtonElement>('[data-control]')
   const control = target?.dataset.control
   if (!target || !control) return
-  sound.unlock()
   event.preventDefault()
   target.setPointerCapture(event.pointerId)
   target.classList.add('held')
@@ -499,7 +511,6 @@ function setSteering(value: number) {
 steeringWheel.addEventListener('pointerdown', event => {
   if (panel.open || steeringDrag) return
   event.preventDefault()
-  sound.unlock()
   steeringWheel.setPointerCapture(event.pointerId)
   const { left, width } = steeringWheel.getBoundingClientRect()
   steeringDrag = { id: event.pointerId, center: left + width / 2, sensitivity: width * 0.40 }

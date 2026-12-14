@@ -2,7 +2,12 @@ import type { CameraView, Run } from './model'
 
 type Cue = 'door-open' | 'door-close' | 'board' | 'stall' | 'signal' | 'safe' | 'impact'
 
-export function createSound() {
+const outputLevel = 0.74
+
+export function createSound(onPlaybackChange: (playing: boolean) => void) {
+  const audioSession = (navigator as Navigator & {
+    audioSession?: { type: 'auto' | 'playback' }
+  }).audioSession
   let context: AudioContext | undefined
   let master: GainNode | undefined
   let noise: AudioBuffer | undefined
@@ -11,6 +16,23 @@ export function createSound() {
   let lastHorn = false
   let nextBell = 0
   let nextWheel = 0
+
+  function isPlaying() {
+    return enabled && context?.state === 'running'
+  }
+
+  function reportPlayback() {
+    onPlaybackChange(isPlaying())
+  }
+
+  function useAudioSession(type: 'auto' | 'playback') {
+    if (!audioSession || audioSession.type === type) return
+    try {
+      audioSession.type = type
+    } catch {
+      // Keep using the browser's default session if it rejects the override.
+    }
+  }
 
   function prepareLayers(ctx: AudioContext, output: GainNode, buffer: AudioBuffer) {
     function motor(type: OscillatorType) {
@@ -45,8 +67,11 @@ export function createSound() {
   }
 
   function unlock() {
+    if (!enabled || document.hidden) return
     try {
-      if (!context) {
+      // The running game is media playback on iOS, including when the ringer is silent.
+      useAudioSession('playback')
+      if (!context || context.state === 'closed') {
         context = new AudioContext()
         const compressor = context.createDynamicsCompressor()
         compressor.threshold.value = -16
@@ -54,7 +79,7 @@ export function createSound() {
         compressor.attack.value = 0.01
         compressor.release.value = 0.16
         master = context.createGain()
-        master.gain.value = enabled ? 0.48 : 0
+        master.gain.value = outputLevel
         master.connect(compressor).connect(context.destination)
         noise = context.createBuffer(1, Math.round(context.sampleRate * 1.6), context.sampleRate)
         const channel = noise.getChannelData(0)
@@ -64,10 +89,12 @@ export function createSound() {
           channel[i] = (seed / 4294967296 - 0.5) * 1.8
         }
         layers = prepareLayers(context, master, noise)
+        context.addEventListener('statechange', reportPlayback)
       }
-      if (context.state !== 'running') void context.resume().catch(() => {})
+      if (context.state !== 'running') void context.resume().then(reportPlayback, reportPlayback)
+      reportPlayback()
     } catch {
-      // Audio failure leaves the game controls functional.
+      reportPlayback()
     }
   }
 
@@ -118,15 +145,16 @@ export function createSound() {
   function update(run: Run, view: CameraView, active: boolean) {
     if (!context || !layers) return
     if (!active || !enabled) return silence()
+    if (context.state !== 'running') return
     const time = context.currentTime
     const bus = view === 'bus' || view === 'passenger'
     const train = view === 'train'
     const engineRunning = run.phase === 'boarding' || run.phase === 'drive' || run.phase === 'arrived'
     const proximity = 1 / (1 + Math.abs(run.trainX - run.x) / 34)
     const rolling = Math.min(1, run.trainSpeed / 24) * (train ? 1 : proximity)
-    const engine = engineRunning ? (0.035 + Math.min(run.speed, 22) * 0.0031) * (bus ? 1 : train ? 0.06 : 0.54) : 0
+    const engine = engineRunning ? (0.044 + Math.min(run.speed, 22) * 0.0031) * (bus ? 1 : train ? 0.06 : 0.54) : 0
     layers.motor.wave.frequency.setTargetAtTime(36 + run.speed * 4.22, time, 0.115)
-    layers.motor.filter.frequency.setTargetAtTime((bus ? 210 : 154) + run.speed * 12, time, 0.16)
+    layers.motor.filter.frequency.setTargetAtTime((bus ? 295 : 238) + run.speed * 12, time, 0.16)
     layers.motor.gain.gain.setTargetAtTime(engine * 0.71, time, 0.14)
     layers.hum.wave.frequency.setTargetAtTime(50 + run.speed * 5.2 + rolling * 8, time, 0.15)
     layers.hum.gain.gain.setTargetAtTime(engine * 0.65 + rolling * 0.035, time, 0.16)
@@ -163,12 +191,16 @@ export function createSound() {
   return {
     unlock,
     toggle() {
-      enabled = !enabled
+      enabled = !isPlaying()
       if (enabled) unlock()
-      if (context && master) master.gain.setTargetAtTime(enabled ? 0.48 : 0, context.currentTime, 0.04)
-      return enabled
+      else useAudioSession('auto')
+      if (context && master) master.gain.setTargetAtTime(enabled ? outputLevel : 0, context.currentTime, 0.04)
+      reportPlayback()
     },
-    silence,
+    leave() {
+      silence()
+      useAudioSession('auto')
+    },
     update,
     cue(name: Cue) {
       switch (name) {
