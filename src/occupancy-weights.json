@@ -1,0 +1,23 @@
+{
+  "features": [
+    "lidar_hit",
+    "lidar_clear",
+    "peak_panel_load_scaled"
+  ],
+  "coefficients": [
+    -0.5448045518919661,
+    3.836138228187953,
+    -3.4679204975317144,
+    2.948845351388876
+  ],
+  "thresholds": {
+    "clear": 0.2,
+    "occupied": 0.8
+  },
+  "dataset": "synthetic",
+  "test": {
+    "examples": 2400,
+    "decisions": 2030,
+    "correct": 1995
+  }
+}

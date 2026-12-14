@@ -1,11 +1,49 @@
 import * as T from 'three'
-import { advance, decide, makeRun, replayDecision, resumeRun, type CameraView, type Control, type Run } from './model'
+import { advance, approachColors, decide, makeRun, replayDecision, resumeRun, stoppingEstimate, type ApproachLevel, type CameraView, type Control, type Run } from './model'
 import { seeded } from './mesh'
 import { createBus, createTrain } from './vehicles'
 import { createWorld } from './world'
 
 const clamp = T.MathUtils.clamp
 const zero: Control = { gas: false, brake: false, steer: 0 }
+
+function approachRails(scene: T.Scene) {
+  const group = new T.Group()
+  scene.add(group)
+  group.visible = false
+  const surface = new T.PlaneGeometry()
+  const line = new T.MeshBasicMaterial({ toneMapped: false, transparent: true, opacity: 0.9, depthWrite: false })
+  const wash = line.clone()
+  wash.opacity = 0.22
+  function add(z: number, width: number, material: T.MeshBasicMaterial) {
+    const mesh = new T.Mesh(surface, material)
+    mesh.rotation.x = -Math.PI / 2
+    mesh.position.set(0, 0.306, z)
+    mesh.scale.y = width
+    group.add(mesh)
+    return mesh
+  }
+  const strips = [add(0, 1.8, wash), add(-0.88, 0.14, line), add(0.88, 0.14, line)]
+  const limit = add(0, 1.88, line)
+  limit.scale.x = 0.45
+  limit.position.y += 0.006
+  let level: ApproachLevel | undefined
+  return (estimate: ReturnType<typeof stoppingEstimate>) => {
+    group.visible = Boolean(estimate && estimate.remaining > 0)
+    if (!estimate || !group.visible) return
+    if (estimate.level !== level) {
+      level = estimate.level
+      line.color.set(approachColors[level])
+      wash.color.copy(line.color)
+    }
+    for (const mesh of strips) {
+      mesh.position.x = -estimate.remaining / 2
+      mesh.scale.x = estimate.remaining
+    }
+    limit.visible = estimate.required < estimate.remaining
+    limit.position.x = -estimate.required
+  }
+}
 
 function impactParticles(scene: T.Scene) {
   const count = 36
@@ -61,6 +99,7 @@ export function createGame(
   const railway = createWorld(scene)
   const bus = createBus(scene)
   const train = createTrain(scene)
+  const updateApproach = approachRails(scene)
   const particles = impactParticles(scene)
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   const eye = new T.Vector3()
@@ -192,6 +231,7 @@ export function createGame(
     gate += ((crossingActive ? 1 : 0) - gate) * (1 - Math.exp(-dt * 3))
     renderInterval += dt
     railway.update(gate, renderInterval)
+    updateApproach(stoppingEstimate(run))
     bus.update(run, paused ? 0 : dt, cameraView, {
       gas: driving && (control.gas || assisted) && !control.brake,
       brake: driving && control.brake,

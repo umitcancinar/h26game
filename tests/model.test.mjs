@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { advance, decide, makeRun, replayDecision, resumeRun, scoreRun } from '../src/model.ts'
+import { advance, decide, makeRun, replayDecision, resumeRun, scoreRun, stoppingEstimate } from '../src/model.ts'
 
 const idle = { gas: false, brake: false, steer: 0 }
 
@@ -59,4 +59,40 @@ test('braking and steering affect the bus without leaving the road', () => {
     advance(run, 1 / 60, { gas: false, steer: 0, brake: true })
   }
   assert.equal(run.speed, 0)
+})
+
+test('the trained model confirms occupancy after six seconds and braking follows the LoRa alert', () => {
+  const run = makeRun()
+  until(run, 'decision', idle, true)
+  decide(run, true)
+  advance(run, 5.99, idle)
+  assert.equal(run.receivedAt, null)
+  assert.equal(run.braking, false)
+  advance(run, 0.01, idle)
+  assert.equal(run.receivedAt, 6)
+  assert.equal(run.confirmationElapsed, 6)
+  assert.equal(run.braking, false)
+  advance(run, 1.2, idle)
+  assert.equal(run.braking, true)
+  replayDecision(run)
+  decide(run, true)
+  advance(run, 4, idle)
+  run.z = -25
+  advance(run, 1, idle)
+  run.z = 0
+  advance(run, 3, idle)
+  assert.equal(run.receivedAt, null)
+  assert.equal(run.confirmationElapsed, 3)
+})
+
+test('an unprotected approach shows yellow, orange and red and sends no alert', () => {
+  const run = makeRun()
+  until(run, 'decision', idle, true)
+  decide(run, false)
+  assert.equal(stoppingEstimate(run).level, 'approach')
+  advance(run, 4, idle)
+  assert.equal(stoppingEstimate(run).level, 'caution')
+  advance(run, 4, idle)
+  assert.equal(stoppingEstimate(run).level, 'critical')
+  assert.equal(run.receivedAt, null)
 })

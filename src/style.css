@@ -283,6 +283,31 @@ h1, h2, p, dl, dd { margin: 0; }
 .objective span { display: block; color: var(--gold); font-size: 9px; letter-spacing: 0.13em; font-weight: 850; }
 .objective strong { display: block; margin: 3px 0 2px; font-size: 15px; font-weight: 850; }
 .objective p { color: var(--quiet); font-size: 11px; line-height: 1.44; }
+.objective-content { min-width: 0; flex: 1; }
+.approach-readout,
+.crossing-link {
+  display: grid;
+  gap: 5px;
+  margin-top: 9px;
+  padding-top: 7px;
+  border-top: 1px solid var(--edge);
+  font-size: 11px;
+}
+.approach-readout > div,
+.crossing-link-head,
+.link-recipients { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
+.approach-readout b:first-child { color: var(--signal-level); }
+.approach-readout b, #link-timer { font-variant-numeric: tabular-nums; }
+.crossing-link-head { color: #f5d39e; }
+.crossing-link progress { width: 100%; height: 5px; accent-color: var(--gold); }
+.link-recipients b {
+  padding: 3px 5px;
+  border-radius: 3px;
+  background: #ffffff0d;
+  color: var(--quiet);
+  font-size: 9px;
+}
+.crossing-link[data-delivered='true'] :is(.crossing-link-head, .link-recipients b) { color: #b4efd0; }
 .cabin-tools {
   position: absolute;
   top: max(73px, calc(env(safe-area-inset-top) + 60px));
@@ -540,6 +565,7 @@ kbd {
   }
   .cabin-tools .square { width: 44px; height: 44px; }
   .cabin-angle { min-height: 44px; }
+  .game[data-phase='approach'] .cabin-tools { top: auto; bottom: calc(max(17px, env(safe-area-inset-bottom)) + 69px); }
   .objective-icon { width: 24px; }
   .objective-icon svg { width: 18px; height: 18px; }
   .objective strong { font-size: 13px; }

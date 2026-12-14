@@ -90,7 +90,7 @@ function meters(
   return (run: Run) => {
     const isTrain = type === 'train'
     const speed = Math.round((isTrain ? run.trainSpeed : run.speed) * 3.6)
-    const linked = run.hemzkom === true && (run.phase === 'approach' || run.phase === 'stopped')
+    const linked = run.receivedAt !== null && (run.phase === 'approach' || run.phase === 'stopped')
     const status = isTrain
       ? linked ? run.phase === 'stopped' ? 'TREN DURDU' : 'GEÇİT UYARISI' : 'HAT 01'
       : run.phase === 'decision' || run.phase === 'approach' ? 'MOTOR DURDU' : 'RİNG 01'
@@ -294,7 +294,7 @@ export function trainCockpit(cabin: T.Group) {
   attachBatch(cabin)
   return (run: Run) => {
     updateMeters(run)
-    const braking = run.hemzkom && (run.phase === 'approach' || run.phase === 'stopped')
+    const braking = run.braking || run.phase === 'stopped'
     brake.rotation.x = braking ? -0.58 : -0.06
     throttle.rotation.x = run.trainSpeed > 1 && !braking ? 0.34 : 0.02
   }

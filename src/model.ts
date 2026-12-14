@@ -1,3 +1,5 @@
+import { classifyOccupancy, CONFIRM_DWELL, measureWheelLoads } from './occupancy.ts'
+
 export type CameraView = 'bus' | 'passenger' | 'outside' | 'train'
 export type Phase = 'boarding' | 'drive' | 'decision' | 'approach' | 'stopped' | 'impact' | 'crashed' | 'arrived'
 export type Control = { gas: boolean; brake: boolean; steer: number }
@@ -7,11 +9,16 @@ export const FINISH = -77
 export const PASSENGERS = 4
 export const BOARDING_TIME = 5.9
 const STALL = 0
-const TRAIN_START = -143
-const SAFE_STOP = -23
-const APPROACH_TIME = 6.7
-const CONTACT_TIME = 5.25
+const TRAIN_START = -204.9
+export const CONTACT_X = -4.9
+const TRAIN_SPEED = 16
+const BRAKE_DECEL = 1.8
+const REACTION = 1.15
+const BUS_AXLES = [[2.8, 3200], [-2.45, 5400]] as const
 const IMPACT_TIME = 2.3
+
+export type ApproachLevel = 'approach' | 'caution' | 'critical'
+export const approachColors = { approach: '#ffe36b', caution: '#ffa34f', critical: '#ff555c' }
 
 export const STOPS = [
   { z: START, title: 'Öğrenci yurdu', details: 'Yolcuları bekle' },
@@ -41,6 +48,9 @@ export function makeRun() {
     trainX: TRAIN_START,
     trainSpeed: 0,
     hemzkom: null as boolean | null,
+    confirmationElapsed: 0,
+    receivedAt: null as number | null,
+    braking: false,
     comfort: 100,
     checkpoints: 0,
     slide: 0,
@@ -48,6 +58,16 @@ export function makeRun() {
 }
 
 export type Run = ReturnType<typeof makeRun>
+
+export function stoppingEstimate(run: Run) {
+  if (run.phase !== 'approach' || run.trainSpeed <= 0) return null
+  const speed = run.trainSpeed
+  const remaining = Math.max(0, CONTACT_X - run.trainX)
+  const required = speed * (run.braking ? 0 : REACTION) + speed ** 2 / (2 * BRAKE_DECEL)
+  const reserve = remaining - required
+  const level: ApproachLevel = reserve <= 0 ? 'critical' : reserve <= speed * 4 ? 'caution' : 'approach'
+  return { remaining, required, level }
+}
 
 function enter(run: Run, phase: Phase) {
   run.phase = phase
@@ -58,13 +78,15 @@ export function decide(run: Run, enabled: boolean) {
   if (run.phase !== 'decision') return
   run.hemzkom = enabled
   run.trainX = TRAIN_START
+  run.trainSpeed = TRAIN_SPEED
   enter(run, 'approach')
 }
 
 export function replayDecision(run: Run) {
   Object.assign(run, {
     z: STALL, x: 2, speed: 0, steering: 0, trainX: TRAIN_START, trainSpeed: 0,
-    slide: 0, hemzkom: null, checkpoints: Math.min(2, run.checkpoints),
+    slide: 0, hemzkom: null, confirmationElapsed: 0, receivedAt: null, braking: false,
+    checkpoints: Math.min(2, run.checkpoints),
   })
   enter(run, 'decision')
 }
@@ -117,22 +139,33 @@ export function advance(run: Run, dt: number, control: Control, assisted = false
     drive(run, dt, control, assisted)
   } else if (run.phase === 'approach') {
     run.elapsed += dt
-    if (run.hemzkom) {
-      const t = clamp(run.elapsed / APPROACH_TIME, 0, 1)
-      run.trainX = mix(TRAIN_START, SAFE_STOP, 1 - (1 - t) ** 2)
-      run.trainSpeed = (SAFE_STOP - TRAIN_START) * 2 * (1 - t) / APPROACH_TIME
-      if (t === 1) enter(run, 'stopped')
-    } else {
-      const t = clamp(run.elapsed / CONTACT_TIME, 0, 1)
-      run.trainX = mix(TRAIN_START, -4.9, t)
-      run.trainSpeed = (143 - 4.9) / CONTACT_TIME
-      if (t === 1) enter(run, 'impact')
+    if (run.hemzkom && run.receivedAt === null) {
+      const lidarHit = Math.abs(run.z) <= 2.3 + 5.25
+      const prediction = classifyOccupancy(lidarHit, measureWheelLoads(-run.z, BUS_AXLES))
+      const observed = prediction === 'occupied' ? run.confirmationElapsed + dt : 0
+      run.confirmationElapsed = Math.min(CONFIRM_DWELL, observed)
+      if (observed >= CONFIRM_DWELL - 1e-9) {
+        run.confirmationElapsed = CONFIRM_DWELL
+        run.receivedAt = run.elapsed - observed + CONFIRM_DWELL
+      }
+    }
+    const brakeAt = run.receivedAt === null ? run.elapsed : run.receivedAt + REACTION
+    const brakingTime = clamp(run.elapsed - brakeAt, 0, TRAIN_SPEED / BRAKE_DECEL)
+    run.trainX = TRAIN_START + TRAIN_SPEED * (Math.min(run.elapsed, brakeAt) + brakingTime) -
+      0.5 * BRAKE_DECEL * brakingTime ** 2
+    run.trainSpeed = brakingTime >= TRAIN_SPEED / BRAKE_DECEL ? 0 : TRAIN_SPEED - BRAKE_DECEL * brakingTime
+    run.braking = brakingTime > 0 && run.trainSpeed > 0
+    if (run.trainX >= CONTACT_X) {
+      run.trainX = CONTACT_X
+      enter(run, 'impact')
+    } else if (run.trainSpeed === 0) {
+      enter(run, 'stopped')
     }
   } else if (run.phase === 'impact') {
     run.elapsed += dt
     const t = clamp(run.elapsed / IMPACT_TIME, 0, 1)
     run.slide = 1 - (1 - t) ** 2.3
-    run.trainX = -4.9 + 9.6 * run.slide
+    run.trainX = CONTACT_X + 9.6 * run.slide
     run.trainSpeed *= Math.exp(-dt * 3)
     if (t === 1) {
       run.trainSpeed = 0

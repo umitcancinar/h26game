@@ -6,7 +6,8 @@ import '@fontsource/barlow-condensed/latin-ext-800.css'
 import './style.css'
 import ebyuSeal from './assets/ebyu-seal.webp'
 import { createSound } from './audio'
-import { FINISH, PASSENGERS, START, STOPS, scoreRun, type CameraView, type Run } from './model'
+import { approachColors, FINISH, PASSENGERS, START, STOPS, scoreRun, stoppingEstimate, type CameraView, type Run } from './model'
+import { CONFIRM_DWELL } from './occupancy'
 
 const iconPaths = {
   play: 'M9 5.5 19 12 9 18.5z',
@@ -91,7 +92,21 @@ app.innerHTML = `
     </header>
     <section class="objective" aria-label="Görev">
       <div class="objective-icon">${icon('route')}</div>
-      <div><span id="chapter">RİNG 01 · BİNİŞ</span><strong id="objective-title">Öğrenciler biniyor</strong><p id="objective-note">Kapılar açık. Yolcuları bekle.</p></div>
+      <div class="objective-content"><span id="chapter">RİNG 01 · BİNİŞ</span><strong id="objective-title">Öğrenciler biniyor</strong><p id="objective-note">Kapılar açık. Yolcuları bekle.</p>
+        <div id="approach-readout" class="approach-readout" hidden>
+          <div><b id="approach-level"></b><b id="approach-distance"></b></div>
+          <p id="approach-required"></p>
+        </div>
+        <div id="crossing-link" class="crossing-link" aria-label="İşgal modeli ve LoRa" hidden>
+          <div class="crossing-link-head"><b id="link-status" role="status"></b><b id="link-timer"></b></div>
+          <progress id="link-progress" aria-label="İşgal doğrulama süresi" max="${CONFIRM_DWELL}" value="0"></progress>
+          <p>Sanal LiDAR ve 4 yük hücresi · Eğitilmiş model</p>
+          <div class="link-recipients" role="status">
+            <b id="dispatch-receipt">Yönetim paneli · Bekliyor</b>
+            <b id="cab-receipt">Makinist · Bekliyor</b>
+          </div>
+        </div>
+      </div>
     </section>
     <div class="cabin-tools" id="cabin-tools" hidden>
       <button class="cabin-angle" data-action="bus-angle" hidden>${icon('view')} <span>Yolcu gözü</span></button>
@@ -132,6 +147,16 @@ const panel = $<HTMLDialogElement>('#panel')
 const objective = $('#objective-title')
 const note = $('#objective-note')
 const chapter = $('#chapter')
+const approachReadout = $('#approach-readout')
+const approachLevel = $('#approach-level')
+const approachDistance = $('#approach-distance')
+const approachRequired = $('#approach-required')
+const crossingLink = $('#crossing-link')
+const linkStatus = $('#link-status')
+const linkTimer = $('#link-timer')
+const linkProgress = $<HTMLProgressElement>('#link-progress')
+const dispatchReceipt = $('#dispatch-receipt')
+const cabReceipt = $('#cab-receipt')
 const speed = $('#speed')
 const riders = $('#riders')
 const comfort = $('#comfort')
@@ -164,6 +189,9 @@ let paused = false
 let highestRider = 0
 let currentChapter: Run['phase'] | undefined
 let openCard = ''
+let heardDispatch = false
+const seconds = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const approachLabels = { approach: 'Yaklaşıyor', caution: 'Durma sınırına yakın', critical: 'Kritik · mesafe yetersiz' }
 
 const chapters: Record<Run['phase'], [string, string, string]> = {
   boarding: ['BİNİŞ', 'Öğrenciler biniyor', 'Kapılar açık. Yolcuları bekle.'],
@@ -195,10 +223,34 @@ function update(run: Run, view: CameraView) {
     if (!canDrive) clearControls()
   }
   if (run.phase === 'approach') {
-    fill(note, run.hemzkom ? 'HEMZKOM makinisti uyardı. Tren fren yapıyor.' : 'Otomatik uyarı yok. Tren yaklaşmaya devam ediyor.')
+    fill(note, run.braking ? 'Makinist fren yapıyor.'
+      : run.receivedAt !== null ? 'İşgal uyarısı iki alıcıya ulaştı.'
+      : run.hemzkom ? 'Geçit birimi işgali doğruluyor.' : 'Otomatik uyarı yok. Tren yaklaşmaya devam ediyor.')
   } else if (run.phase === 'drive' && run.hemzkom === null && run.z < 13) {
     fill(note, 'Motor tekliyor. Servis geçide girmeden hız kaybediyor.')
   }
+  const approach = stoppingEstimate(run)
+  approachReadout.hidden = !approach
+  if (approach) {
+    approachReadout.dataset.level = approach.level
+    approachReadout.style.setProperty('--signal-level', approachColors[approach.level])
+    fill(approachLevel, approachLabels[approach.level])
+    fill(approachDistance, `${Math.ceil(approach.remaining)} m kaldı`)
+    fill(approachRequired, `Durmak için ${Math.ceil(approach.required)} m gerekiyor`)
+  }
+  const delivered = run.receivedAt !== null && (run.phase === 'approach' || run.phase === 'stopped')
+  crossingLink.hidden = !run.hemzkom || (run.phase !== 'approach' && run.phase !== 'stopped')
+  if (!crossingLink.hidden) {
+    crossingLink.dataset.delivered = String(delivered)
+    fill(linkStatus, delivered ? 'İşgal algılandı · LoRa iletildi' : 'İşgal doğrulanıyor')
+    fill(linkTimer, `${seconds.format(Math.floor(run.confirmationElapsed * 10) / 10)} / ${CONFIRM_DWELL} sn`)
+    linkProgress.value = run.confirmationElapsed
+    linkProgress.hidden = delivered
+    fill(dispatchReceipt, delivered ? 'Yönetim paneli ✓' : 'Yönetim paneli · Bekliyor')
+    fill(cabReceipt, delivered ? 'Makinist ✓' : 'Makinist · Bekliyor')
+  }
+  if (delivered && !heardDispatch) sound.cue('signal')
+  heardDispatch = delivered
   fill(speed, String(Math.round((view === 'train' ? run.trainSpeed : run.speed) * 3.6)))
   fill(riders, `${run.boarded} / ${PASSENGERS} yolcu`)
   fill(comfort, `Konfor %${Math.round(run.comfort)}`)
@@ -252,14 +304,12 @@ function phaseChanged(run: Run, prior: Run['phase']) {
     sound.cue('stall')
     open('Geçitte kaldın', 'SEFER KARARI', 'Otobüs rayların üzerinde durdu. Yaklaşan trene otomatik uyarı iletilsin mi?', `
       <div class="choices">
-        <button class="choice safe" data-action="choose-on"><span>01</span><strong>HEMZKOM var</strong><small>Uyarı makiniste iletilir.</small>${icon('arrow')}</button>
+        <button class="choice safe" data-action="choose-on"><span>01</span><strong>HEMZKOM var</strong><small>İşgal 6 saniyede doğrulanır. LoRa, merkeze ve trene uyarı iletir.</small>${icon('arrow')}</button>
         <button class="choice danger" data-action="choose-off"><span>02</span><strong>HEMZKOM yok</strong><small>Tren otomatik uyarı alamaz.</small>${icon('arrow')}</button>
       </div>`, 'decision')
-  } else if (run.phase === 'approach') {
-    if (run.hemzkom) sound.cue('signal')
   } else if (run.phase === 'stopped') {
     sound.cue('safe')
-    open('Tren durdu', 'HEMZKOM · KORUNAN GEÇİT', 'Tren, otobüse ulaşmadan durdu. Servis yeniden çalışıyor.', `
+    open('Tren durdu', 'HEMZKOM · KORUNAN GEÇİT', 'İşgal 6 saniyede doğrulandı. Yönetim paneli ve makinist LoRa uyarısını aldı. Servis yeniden çalışıyor.', `
       <div class="dialog-actions">${mainAction('resume-drive', 'Seferi tamamla')}</div>`, 'stopped')
   } else if (run.phase === 'impact') {
     sound.cue('impact')
