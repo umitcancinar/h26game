@@ -78,11 +78,48 @@ h1, h2, p, dl, dd { margin: 0; }
   overflow: hidden;
   background: #111e32;
 }
-.hero::before, .hero::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-.hero::before {
+.hero-visual, .hero::after { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.hero-visual { container-type: size; }
+.hero-art {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100cqw, calc(100cqh * 16 / 9));
+  aspect-ratio: 16 / 9;
+  transform: translate(-50%, -50%);
+  container-type: inline-size;
   background: url('./assets/cover.jpg') center center / cover no-repeat;
 }
+.bus-side-mark, .bus-front-mark {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  color: #182c5a;
+  font: 800 1.42cqw / 1 'Barlow Condensed', sans-serif;
+  white-space: nowrap;
+  mix-blend-mode: multiply;
+}
+.bus-side-mark {
+  left: 49.4%;
+  top: 56.15%;
+  gap: 0.55cqw;
+  transform: skewY(-1.8deg);
+}
+.bus-side-mark img {
+  width: 2.25cqw;
+  height: 2.72cqw;
+}
+.bus-front-mark {
+  left: 84.35%;
+  top: 63.45%;
+  flex-direction: column;
+  gap: 0.16cqw;
+  font-size: 1.12cqw;
+  transform: translateX(-50%) rotate(-1deg);
+}
+.bus-front-mark img { width: 2.42cqw; height: auto; }
 .hero::after {
+  content: '';
   background: linear-gradient(90deg, #0a121fe8, #0a121f82 33%, #0a121f00 62%),
     linear-gradient(0deg, #090e17cf, #090e1740 18%, transparent 42%);
 }
@@ -453,7 +490,12 @@ kbd {
   .menu { min-height: 100svh; padding-inline: 12px; gap: 8px; }
   .menu-bar { min-height: 41px; }
   .hero { min-height: 645px; padding: 28px 24px 63px; justify-content: flex-end; border-radius: 13px; }
-  .hero::before { background-position: 66% top; background-size: auto 65%; }
+  .hero-art {
+    top: 0;
+    left: 77%;
+    width: calc(65cqh * 16 / 9);
+    transform: translateX(-77%);
+  }
   .hero::after { background: linear-gradient(0deg, #0a121f 15%, #0a121f 32%, #0a121fb3 52%, transparent 72%); }
   .hero-copy { margin: 0; }
   .hero h1 { font-size: clamp(88px, 20vw, 116px); margin: 13px 0 17px; }
@@ -500,6 +542,7 @@ kbd {
 }
 @media (max-height: 700px) and (max-width: 690px) {
   .hero { min-height: 0; padding-block: 194px 53px; }
+  .hero-art { top: -7cqh; }
 }
 @media (max-height: 500px) and (min-width: 580px) {
   .menu { padding-block: 6px 12px; }
@@ -512,6 +555,19 @@ kbd {
   .cabin-tools { top: max(57px, calc(env(safe-area-inset-top) + 52px)); }
   .game { --steering-size: 66px; }
   .drive-input button { height: 55px; }
+}
+@media (max-height: 500px) and (min-width: 580px) and (max-width: 690px) {
+  .hero-art {
+    top: 50%;
+    left: 50%;
+    width: max(100cqw, calc(100cqh * 16 / 9));
+    transform: translate(-50%, -50%);
+  }
+  .hero::after {
+    background: linear-gradient(90deg, #0a121fe8, #0a121f8c 42%, transparent 72%),
+      linear-gradient(0deg, #0a121fd9, transparent 47%);
+  }
+  .hero-route { left: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }

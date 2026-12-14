@@ -4,6 +4,7 @@ import '@fontsource/barlow-condensed/latin-ext-700.css'
 import '@fontsource/barlow-condensed/latin-800.css'
 import '@fontsource/barlow-condensed/latin-ext-800.css'
 import './style.css'
+import ebyuSeal from './assets/ebyu-seal.webp'
 import { createSound } from './audio'
 import { FINISH, PASSENGERS, START, STOPS, scoreRun, type CameraView, type Run } from './model'
 
@@ -34,6 +35,18 @@ app.innerHTML = `
       <button class="quiet menu-help" data-action="help">Nasıl oynanır? ${icon('arrow')}</button>
     </header>
     <section class="hero" aria-labelledby="game-title">
+      <div class="hero-visual" role="img" aria-label="Erzincan Binali Yıldırım Üniversitesi logolu ring otobüsü">
+        <div class="hero-art">
+          <div class="bus-side-mark">
+            <img src="${ebyuSeal}" alt="" width="160" height="160">
+            <span>ERZİNCAN BİNALİ YILDIRIM<br>ÜNİVERSİTESİ</span>
+          </div>
+          <div class="bus-front-mark">
+            <img src="${ebyuSeal}" alt="" width="160" height="160">
+            <span>EBYÜ</span>
+          </div>
+        </div>
+      </div>
       <div class="hero-copy">
         <p class="overline"><span></span> ERZİNCAN · AKŞAM SERVİSİ</p>
         <h1 id="game-title">SON<br><em>TESLİM</em></h1>
