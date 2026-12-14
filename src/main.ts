@@ -27,6 +27,15 @@ const iconPaths = {
 
 type Icon = keyof typeof iconPaths
 const icon = (name: Icon) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${iconPaths[name]}"/></svg>`
+const guideControls = `
+  <ul class="help-list">
+    <li><strong>Etrafına bak.</strong> 3B sahneyi parmağınla veya fareyle sürükle. Kabinde <strong>Bakışı ortala</strong> düğmesiyle görüşü sıfırla.</li>
+    <li><strong>Kamerayı değiştir.</strong> Üstten Dış, Otobüs veya Tren’i seç. Otobüste <strong>Yolcu gözü</strong> düğmesiyle yolcu koltuğuna geç.</li>
+    <li><strong>Telefonda sür.</strong> Direksiyonu sola veya sağa sürükle. Hızlanmak ya da yavaşlamak için gaz ve fren pedallarına basılı tut.</li>
+    <li><strong>Klavyeyle sür.</strong> W veya ↑ ile gaz ver, S veya ↓ ile frenle, A ve D ile yön ver. 1–4 tuşlarıyla kamera değiştir.</li>
+    <li><strong>Otomatik sürüş.</strong> Sahneleri izlemek için hız kontrolünü servise bırakabilirsin.</li>
+  </ul>
+`
 const app = document.querySelector<HTMLDivElement>('#app')!
 app.innerHTML = `
   <main class="menu" id="menu">
@@ -111,7 +120,7 @@ app.innerHTML = `
     </div>
     <div class="keyboard-help" id="keyboard-help"><kbd>W</kbd> Gaz <kbd>S</kbd> Fren <kbd>A</kbd><kbd>D</kbd> Yön</div>
   </main>
-  <dialog class="dialog" id="panel"></dialog>
+  <dialog class="dialog" id="panel" aria-labelledby="dialog-title" aria-describedby="dialog-description"></dialog>
 `
 
 const $ = <T extends HTMLElement = HTMLElement>(query: string) => document.querySelector<T>(query)!
@@ -212,7 +221,7 @@ function open(title: string, kicker: string, text: string, body: string, kind: s
   openCard = kind
   panel.innerHTML = `
     <div class="dialog-top"><span class="overline">${kicker}</span><button class="square" data-action="${['help', 'pause', 'error'].includes(kind) ? 'close' : 'home'}" aria-label="${['help', 'pause', 'error'].includes(kind) ? 'Kapat' : 'Ana menüye dön'}">${icon('cross')}</button></div>
-    <h2>${title}</h2><p>${text}</p>${body}
+    <h2 id="dialog-title">${title}</h2><p id="dialog-description">${text}</p>${body}
   `
   if (!panel.open) panel.showModal()
   panel.querySelector<HTMLButtonElement>('.choices button, .dialog-actions .primary, .dialog-actions button')?.focus()
@@ -355,6 +364,10 @@ function pause() {
     game.pause(true)
     sound.leave()
     open('Oyun duraklatıldı', 'RİNG 01', 'Sefer kaldığın yerden devam edecek.', `
+      <details class="guide-details">
+        <summary>3B kontrol rehberi</summary>
+        ${guideControls}
+      </details>
       <div class="dialog-actions">${mainAction('pause', 'Devam et')}<button class="quiet" data-action="home">Ana menü</button></div>`, 'pause')
   }
 }
@@ -379,13 +392,9 @@ app.addEventListener('click', event => {
     case 'start': void start(); break
     case 'home': home(); break
     case 'help':
-      open('Nasıl oynanır?', 'RİNG 01', 'Öğrencilerin binişini bekle, servisi sür ve geçitte bir karar ver.', `
-        <ul class="help-list">
-          <li><strong>Klavye</strong> W veya ↑ gaz, S veya ↓ fren, A ve D yön.</li>
-          <li><strong>Dokunmatik</strong> Direksiyonu sola veya sağa sürükle. Gaz ve fren pedallarına basılı tut.</li>
-          <li><strong>Kameralar</strong> 1 dış, 2 otobüs, 3 tren, 4 yolcu bölümü. Etrafa bakmak için sahneyi sürükle, ortalamak için Home tuşuna bas.</li>
-          <li><strong>Otomatik sürüş</strong> İstersen hızı servis kontrol etsin.</li>
-        </ul><div class="dialog-actions">${mainAction('start', 'Oyuna başla')}</div>`, 'help')
+      open('Nasıl oynanır?', 'ETKİLEŞİMLİ 3B OYUN', 'Öğrenciler binince servisi sür ve hemzemin geçitte kararını ver.', `
+        ${guideControls}
+        <div class="dialog-actions">${mainAction('start', 'Oyuna başla')}</div>`, 'help')
       break
     case 'pause': pause(); break
     case 'close':
