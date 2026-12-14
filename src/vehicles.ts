@@ -63,6 +63,36 @@ function seat(parent: T.Group, x: number, z: number, upholstery = navy, driver =
   for (const side of [-1, 1]) rounded(parent, graphite, x + side * width * 0.47, 1.32, z, 0.052, 0.075, 0.44)
 }
 
+function instruments(parent: T.Group, x: number, y: number, z: number, width: number, label: string) {
+  const map = canvasMap(256, 128, () => {})
+  const ctx = (map.image as HTMLCanvasElement).getContext('2d')!
+  const material = new T.MeshBasicMaterial({ map })
+  const display = new T.Mesh(new T.PlaneGeometry(width, width * 0.48), material)
+  display.position.set(x, y, z)
+  display.rotation.x = -0.24
+  parent.add(display)
+  let last = ''
+  return (speed: number, alert: boolean) => {
+    const kmh = Math.round(speed * 3.6)
+    const key = `${kmh}:${alert}`
+    if (key === last) return
+    last = key
+    ctx.fillStyle = '#111e28'
+    ctx.fillRect(0, 0, 256, 128)
+    ctx.fillStyle = alert ? '#f8c789' : '#90c0b5'
+    ctx.fillRect(13, 16, 4, 96)
+    ctx.font = 'bold 20px Arial'
+    ctx.fillText(alert ? 'GEÇİT UYARISI' : label, 31, 36)
+    ctx.fillStyle = '#e5f2e6'
+    ctx.font = 'bold 62px Arial'
+    ctx.fillText(String(kmh), 28, 103)
+    ctx.fillStyle = '#9cabb2'
+    ctx.font = 'bold 19px Arial'
+    ctx.fillText('KM/SA', 144, 100)
+    map.needsUpdate = true
+  }
+}
+
 function student(colors: [string, string, string]) {
   const group = new T.Group()
   const outfit = paint(colors[0]), skin = paint(colors[1]), bag = paint(colors[2])
@@ -183,8 +213,7 @@ export function createBus(scene: T.Scene) {
   interior.add(wheelRing)
   rounded(interior, graphite, -0.71, 1.716, -2.87, 0.36, 0.073, 0.07, 0.022)
   rounded(interior, silver, -0.71, 1.71, -2.823, 0.088, 0.05, 0.023, 0.016)
-  sign(interior, ['RİNG 01', 'EBYÜ'], 0.42, 0.17, -0.69, 1.895, -3.083,
-    { fill: '#152831', color: '#c5e5c9', size: 93 })
+  const dash = instruments(interior, -0.71, 1.91, -3.09, 0.32, 'RİNG 01')
   for (const z of [-1.8, -0.66, 0.5, 1.66, 2.82]) {
     box(interior, glow('#ffdfac'), 0, 2.825, z, 0.42, 0.024, 0.109)
   }
@@ -219,6 +248,7 @@ export function createBus(scene: T.Scene) {
       chassis.position.y = -0.08 * bend
       glassShard.visible = collision
       windows.visible = outside && !collision
+      if (!outside) dash(run.speed, false)
       door.rotation.y = run.phase === 'boarding' ? 1.48 * ease(run.elapsed / 0.64) *
         (1 - ease((run.elapsed - BOARDING_TIME + 0.83) / 0.83)) : 0
       spin += run.speed * dt / 0.52
@@ -283,8 +313,8 @@ export function createTrain(scene: T.Scene) {
   rounded(cabin, paint('#384956'), 0, 1.54, -3.82, 2.65, 0.34, 1.58, 0.082)
   rounded(cabin, graphite, 0, 1.98, -4.255, 2.57, 0.31, 0.66)
   rounded(cabin, navy, 0, 2.175, -4.233, 2.36, 0.08, 0.63, 0.036)
-  sign(cabin, ['TREN KABİNİ', 'EBYÜ RİNG HATTI'], 0.73, 0.29, -0.68, 2.206, -4.126,
-    { fill: '#142331', color: '#b3e5bb', size: 81 })
+  rounded(cabin, graphite, -0.63, 2.22, -4.14, 0.63, 0.26, 0.19, 0.048)
+  const dash = instruments(cabin, -0.63, 2.23, -4.036, 0.49, 'ANADOLU 26')
   for (let i = 0; i < 7; i++) {
     rounded(cabin, i === 4 ? glow('#d27952') : paint('#747d84'), -0.22 + i * 0.146, 2.245, -3.99, 0.073, 0.041, 0.083, 0.012)
   }
@@ -299,6 +329,7 @@ export function createTrain(scene: T.Scene) {
       root.position.set(run.trainX, 0.17, 0)
       windows.visible = !inCabin
       cabin.visible = inCabin
+      if (inCabin) dash(run.trainSpeed, run.hemzkom === true)
     },
   }
 }

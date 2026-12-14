@@ -57,7 +57,7 @@ export function createGame(
   canvas.setAttribute('aria-label', 'Erzincan kampüs ringi 3B sahnesi')
   host.replaceChildren(canvas)
   const scene = new T.Scene()
-  const camera = new T.PerspectiveCamera(52, 1, 0.075, 480)
+  const camera = new T.PerspectiveCamera(52, 1, 0.075, 760)
   const railway = createWorld(scene)
   const bus = createBus(scene)
   const train = createTrain(scene)
@@ -130,13 +130,13 @@ export function createGame(
       const x = eye.x - aim.x, z = eye.z - aim.z
       eye.set(aim.x + Math.cos(yaw) * x - Math.sin(yaw) * z, eye.y + pitch * 6, aim.z + Math.sin(yaw) * x + Math.cos(yaw) * z)
     } else if (cameraView === 'bus') {
-      eye.set(-0.75, 2.38, -2.38)
-      aim.set(-0.75 + Math.sin(yaw) * 22, 1.28 + pitch * 12, -Math.cos(yaw) * 24)
+      eye.set(-0.75, 2.25, -1.99)
+      aim.set(-0.75 + Math.sin(yaw) * 22, 0.85 + pitch * 12, -Math.cos(yaw) * 24)
       bus.root.updateWorldMatrix(true, false)
       eye.applyMatrix4(bus.root.matrixWorld)
       aim.applyMatrix4(bus.root.matrixWorld)
     } else {
-      eye.set(-0.64, 2.64, -3.66)
+      eye.set(-0.64, 2.57, -3.36)
       aim.set(-0.4 + Math.sin(yaw) * 24, 1.89 + pitch * 12, -Math.cos(yaw) * 45)
       train.root.updateWorldMatrix(true, false)
       eye.applyMatrix4(train.root.matrixWorld)
